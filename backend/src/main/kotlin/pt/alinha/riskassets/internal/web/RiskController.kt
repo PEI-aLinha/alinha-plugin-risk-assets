@@ -11,7 +11,8 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import pt.alinha.core.access.RequiresPermission
-import pt.alinha.riskassets.internal.RiskMatrixView
+import pt.alinha.riskassets.internal.RiskOwnerView
+import pt.alinha.riskassets.internal.RiskOwners
 import pt.alinha.riskassets.internal.RiskPageView
 import pt.alinha.riskassets.internal.RiskService
 import pt.alinha.riskassets.internal.RiskView
@@ -34,7 +35,7 @@ data class RiskUpdate(
 
 @RestController
 @RequestMapping("/api/risk-assets")
-class RiskController(private val risks: RiskService) {
+class RiskController(private val risks: RiskService, private val owners: RiskOwners) {
 
     @RequiresPermission("risk", "read")
     @GetMapping("/risk-matrix")
@@ -50,10 +51,16 @@ class RiskController(private val risks: RiskService) {
         return risks.list(page, pageSize)
     }
 
+    /** Who may own a risk, to choose `ownerId` and to show the owner's name. */
+    @RequiresPermission("risk", "read")
+    @GetMapping("/risk-owners")
+    fun owners(): List<RiskOwnerView> = owners.owners()
+
+    // The owner is checked here, before the service's transaction: the core asks the identity provider for it.
     @RequiresPermission("risk", "edit")
     @PostMapping("/risks")
     @ResponseStatus(HttpStatus.CREATED)
-    fun register(@RequestBody input: RiskInput): RiskView = risks.register(input)
+    fun register(@RequestBody input: RiskInput): RiskView = risks.register(input, owners.errorsFor(input.ownerId))
 
     @RequiresPermission("risk", "read")
     @GetMapping("/risks/{riskId}")
@@ -61,8 +68,11 @@ class RiskController(private val risks: RiskService) {
 
     @RequiresPermission("risk", "edit")
     @PutMapping("/risks/{riskId}")
-    fun update(@PathVariable riskId: UUID, @RequestBody body: RiskUpdate): RiskView =
-        risks.update(riskId, body.toInput(), body.version)
+    fun update(@PathVariable riskId: UUID, @RequestBody body: RiskUpdate): RiskView {
+        // The saved owner may be sent back unchanged; reading it first also makes an unknown id a 404 here.
+        val ownerErrors = body.ownerId?.let { owners.errorsFor(it, stored = risks.get(riskId).ownerId) }.orEmpty()
+        return risks.update(riskId, body.toInput(), body.version, ownerErrors)
+    }
 }
 
 internal const val MAX_PAGE_SIZE = 100

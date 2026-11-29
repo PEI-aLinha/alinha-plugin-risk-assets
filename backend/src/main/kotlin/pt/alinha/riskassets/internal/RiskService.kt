@@ -48,10 +48,13 @@ class RiskService(
     @Transactional(readOnly = true)
     fun get(id: UUID): RiskView = (risks.findOneById(id) ?: throw RiskNotFoundException()).toView(matrix)
 
-    /** Adds a risk, audits it and publishes [RiskRegistered], all in one transaction. */
+    /**
+     * Adds a risk, audits it and publishes [RiskRegistered], all in one transaction. [extraErrors] are checks made
+     * before the transaction (the owner, see [RiskOwners]), reported together with the data's own errors.
+     */
     @Transactional
-    fun register(input: RiskInput): RiskView {
-        val risk = validated(input)
+    fun register(input: RiskInput, extraErrors: List<FieldError> = emptyList()): RiskView {
+        val risk = validated(input, extraErrors)
         val now = Instant.now()
         val entity = risks.saveAndFlush(RiskEntity(UUID.randomUUID(), now, risk))
         val level = matrix.levelOf(entity.score)
@@ -65,10 +68,10 @@ class RiskService(
 
     /**
      * Replaces a risk's data. [version] must match, so a stale form cannot overwrite changes. Sending the saved data
-     * again changes nothing and writes no audit entry.
+     * again changes nothing and writes no audit entry. [extraErrors] as in [register], reported after the version check.
      */
     @Transactional
-    fun update(id: UUID, input: RiskInput, version: Long?): RiskView {
+    fun update(id: UUID, input: RiskInput, version: Long?, extraErrors: List<FieldError> = emptyList()): RiskView {
         // Looked up first: another organization's id is a 404 whatever the data.
         val entity = risks.findOneById(id) ?: throw RiskNotFoundException()
         // Then the version: a stale form is a 409 even if it also has invalid fields, since its data is outdated anyway.
@@ -77,7 +80,7 @@ class RiskService(
             listOf(FieldError("version", "Recarregue a página e volte a fazer as alterações."))
         } else {
             emptyList()
-        }
+        } + extraErrors
         // A value saved under an older, larger scale may be kept as it is; only a new value must be on the scale.
         val risk = validated(input, missingVersion, stored = entity.toData())
         val levelBefore = matrix.levelOf(entity.score)

@@ -10,7 +10,13 @@ import org.springframework.data.jpa.repository.config.EnableJpaRepositories
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.http.HttpStatus
+import org.springframework.http.ProblemDetail
+import org.springframework.web.ErrorResponseException
 import org.testcontainers.postgresql.PostgreSQLContainer
+import pt.alinha.pluginapi.TenantId
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import pt.alinha.core.access.internal.AccessWebConfig
 import pt.alinha.core.access.internal.RequiresPermissionInterceptor
 import pt.alinha.core.access.internal.RolePermissionRegistry
@@ -18,6 +24,11 @@ import pt.alinha.core.access.internal.SecurityConfig
 import pt.alinha.core.audit.internal.AuditActor
 import pt.alinha.core.audit.internal.JpaAuditTrail
 import pt.alinha.core.registry.PluginRegistry
+import pt.alinha.core.tenant.IssuedInvitation
+import pt.alinha.core.tenant.PendingInvitation
+import pt.alinha.core.tenant.TenantContext
+import pt.alinha.core.tenant.TenantMember
+import pt.alinha.core.tenant.TenantMembership
 import pt.alinha.core.tenant.internal.CorrelationIdFilter
 import pt.alinha.core.tenant.internal.HibernateTenantResolver
 import pt.alinha.core.tenant.internal.JwtTenantContext
@@ -50,9 +61,12 @@ import pt.alinha.riskassets.internal.web.RiskProblems
     RiskAssetsPlugin::class,
     CriticalServiceCatalog::class, CriticalServiceController::class, RiskAssetsProblems::class,
     AssetInventory::class, AssetController::class,
-    RiskService::class, RiskController::class, RiskProblems::class,
+    RiskService::class, RiskController::class, RiskProblems::class, RiskOwners::class,
 )
 class RiskAssetsTestApplication {
+    @Bean
+    fun fakeMembership(tenants: TenantContext) = FakeMembership(tenants)
+
     @Bean
     @Primary
     fun testJwtDecoder(): JwtDecoder = JwtDecoder { token ->
@@ -82,4 +96,38 @@ object RiskAssetsDatabase {
         registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri") { "https://keycloak.test/realms/alinha" }
         registry.add("spring.security.oauth2.resourceserver.jwt.audiences") { "alinha-api" }
     }
+}
+
+/**
+ * The core's members, without the identity provider: tests add people to an organization with [add], or make the
+ * provider fail with [failing].
+ */
+class FakeMembership(private val tenants: TenantContext) : TenantMembership {
+    private val members = ConcurrentHashMap<TenantId, List<TenantMember>>()
+    @Volatile var failing = false
+
+    fun add(tenant: UUID, subject: String, name: String?, email: String? = null, role: String = "analyst") {
+        members.merge(TenantId(tenant), listOf(TenantMember(subject, email, name, role))) { a, b -> a + b }
+    }
+
+    fun reset(tenant: UUID) {
+        members.remove(TenantId(tenant))
+    }
+
+    override fun members(): List<TenantMember> {
+        if (failing) {
+            throw ErrorResponseException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                ProblemDetail.forStatus(HttpStatus.SERVICE_UNAVAILABLE).apply { setProperty("code", "IDENTITY_UNAVAILABLE") },
+                null,
+            )
+        }
+        return members[tenants.current()].orEmpty()
+    }
+
+    override fun invite(email: String): IssuedInvitation = throw UnsupportedOperationException()
+    override fun pendingInvitations(): List<PendingInvitation> = emptyList()
+    override fun revokeInvitation(invitationId: UUID) = throw UnsupportedOperationException()
+    override fun acceptForCurrentUser(token: String): TenantId = throw UnsupportedOperationException()
+    override fun removeAnalyst(subject: String) = throw UnsupportedOperationException()
 }
