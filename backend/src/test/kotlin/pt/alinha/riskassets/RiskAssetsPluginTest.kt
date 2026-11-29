@@ -39,6 +39,12 @@ class RiskAssetsPluginTest {
         assertThat(manifest.rolePermissions.getValue("consultant"))
             .isEqualTo(setOf("asset:read", "critical-service:read", "risk:read", "risk:edit"))
         assertThat(manifest.nav)
-            .isEqualTo(listOf(NavEntry("Ativos", "assets", NavArea.CLIENT, resource = "asset", order = 50)))
+            .isEqualTo(
+                listOf(
+                    NavEntry("Ativos", "assets", NavArea.CLIENT, resource = "asset", order = 50),
+                    NavEntry("Riscos", "risks", NavArea.CLIENT, resource = "risk", order = 55),
+                    NavEntry("Riscos", "risks", NavArea.CONSULTANT, resource = "risk", order = 55),
+                ),
+            )
     }
 }

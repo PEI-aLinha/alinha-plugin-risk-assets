@@ -24,3 +24,13 @@ nav:              # menu entries; GET /api/plugins shows each one only to roles 
     area: client
     resource: asset              # checked as asset:read (action defaults to read)
     order: 50
+  - label: "Riscos"              # the Designated Officer reads the register; analysts have no risk:read
+    path: risks
+    area: client
+    resource: risk
+    order: 55
+  - label: "Riscos"              # the consultant keeps each client's register
+    path: risks
+    area: consultant
+    resource: risk
+    order: 55

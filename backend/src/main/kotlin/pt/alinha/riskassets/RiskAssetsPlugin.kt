@@ -33,7 +33,11 @@ class RiskAssetsPlugin : AlinhaPlugin {
             "analyst" to setOf(ASSET_READ, ASSET_CREATE, ASSET_EDIT, SERVICE_READ),
             "consultant" to setOf(ASSET_READ, SERVICE_READ, RISK_READ, RISK_EDIT),
         ),
-        nav = listOf(NavEntry("Ativos", "assets", NavArea.CLIENT, resource = "asset", order = 50)),
+        nav = listOf(
+            NavEntry("Ativos", "assets", NavArea.CLIENT, resource = "asset", order = 50),
+            NavEntry("Riscos", "risks", NavArea.CLIENT, resource = "risk", order = 55),
+            NavEntry("Riscos", "risks", NavArea.CONSULTANT, resource = "risk", order = 55),
+        ),
     )
 
     companion object {
