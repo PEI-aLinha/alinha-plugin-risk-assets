@@ -86,6 +86,7 @@ describe('RiskWizard', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Novo risco' })).not.toBeInTheDocument())
     expect(sentBody(api)).toEqual({
       assetId: SERVER, threat: 'Ransomware no servidor', vulnerability: null, likelihood: 2, impact: 3, treatment: 'mitigate', ownerId: null,
+      acceptanceJustification: null, plainLanguage: null,
     })
     expect(await screen.findByText('Risco "Ransomware no servidor" registado')).toBeInTheDocument()
   })

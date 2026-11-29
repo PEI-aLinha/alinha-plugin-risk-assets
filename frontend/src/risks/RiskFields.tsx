@@ -2,7 +2,7 @@ import { errorMessage } from '@alinha/plugin-sdk'
 import { Field, RadioGroup, RiskBadge, Select, TextArea, TextInput, levelForScore, type RadioOption, type SelectOption } from '@alinha/ui'
 import { WithHelp } from './HelpToggle'
 import type { RiskErrors, RiskForm } from './riskForm'
-import { THREAT_MAX, VULNERABILITY_MAX } from './riskForm'
+import { ACCEPTANCE_JUSTIFICATION_MAX, PLAIN_LANGUAGE_MAX, THREAT_MAX, VULNERABILITY_MAX } from './riskForm'
 import { ASSET_REMOVED, ASSET_TYPE_LABEL, TREATMENTS, type Asset, type RiskMatrixConfig, type RiskOwner, type RiskTreatment } from './types'
 
 const LEVEL_WORD = { low: 'Baixo', medium: 'Médio', high: 'Alto' } as const
@@ -51,6 +51,14 @@ export function IdentifyFields({ form, errors, onChange, assets }: FieldsProps &
         {(p) => (
           <TextArea id={p.id} aria-describedby={p.describedBy} invalid={p.invalid} maxLength={VULNERABILITY_MAX}
             value={form.vulnerability} onChange={(e) => onChange({ vulnerability: e.target.value })} />
+        )}
+      </Field>
+      <Field label="O que isto significa para a empresa" optional hint="Uma frase simples que o responsável vê."
+        error={errors.plainLanguage}>
+        {(p) => (
+          <TextInput id={p.id} aria-describedby={p.describedBy} invalid={p.invalid} maxLength={PLAIN_LANGUAGE_MAX}
+            placeholder="Ex.: Um vírus pode bloquear o servidor e parar a produção durante dias."
+            value={form.plainLanguage} onChange={(e) => onChange({ plainLanguage: e.target.value })} />
         )}
       </Field>
     </>
@@ -126,6 +134,17 @@ export function TreatFields({ form, errors, onChange, owners }: FieldsProps & { 
     <>
       <RadioGroup<RiskTreatment> name="treatment" legend="Tratamento (ISO/IEC 27005, opcional)" columns={2}
         options={TREATMENTS} value={form.treatment} onChange={(v) => onChange({ treatment: v })} error={errors.treatment} />
+      {form.treatment === 'accept' && (
+        <Field label="Justificação da aceitação" hint="Porque é que a empresa aceita este risco sem o tratar."
+          error={errors.acceptanceJustification}>
+          {(p) => (
+            <TextArea id={p.id} aria-describedby={p.describedBy} aria-required={p.required} invalid={p.invalid}
+              maxLength={ACCEPTANCE_JUSTIFICATION_MAX}
+              placeholder="Ex.: o custo de tratar é maior do que o impacto previsto; revemos na revisão trimestral."
+              value={form.acceptanceJustification} onChange={(e) => onChange({ acceptanceJustification: e.target.value })} />
+          )}
+        </Field>
+      )}
       <Field label="Responsável pelo risco" optional hint={hint} error={errors.ownerId}>
         {(p) => (
           <Select id={p.id} describedBy={p.describedBy} invalid={p.invalid} options={options} disabled={owners.isPending && !owners.error}

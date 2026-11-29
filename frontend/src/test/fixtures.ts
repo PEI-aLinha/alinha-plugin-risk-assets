@@ -52,6 +52,8 @@ export const risk = (over: Partial<Risk>): Risk => ({
   level: 'low',
   treatment: null,
   ownerId: null,
+  acceptanceJustification: null,
+  plainLanguage: null,
   createdAt: '2026-11-25T10:00:00Z',
   updatedAt: '2026-11-25T10:00:00Z',
   ...over,
@@ -62,9 +64,13 @@ export const RISKS: Risk[] = [
   risk({
     id: 'r1', assetId: SERVER, threat: 'Ransomware no servidor de produção', vulnerability: 'Cópias de segurança no mesmo servidor',
     likelihood: 2, impact: 3, score: 6, level: 'high', treatment: 'mitigate', ownerId: RUI, version: 3,
+    plainLanguage: 'Um vírus pode parar a produção durante dias.',
   }),
   risk({ id: 'r2', assetId: ERP, threat: 'Acesso ao ERP sem MFA', likelihood: 2, impact: 2, score: 4, level: 'medium' }),
-  risk({ id: 'r3', assetId: null, threat: 'Phishing aos colaboradores', likelihood: 1, impact: 2, score: 2, level: 'low' }),
+  risk({
+    id: 'r3', assetId: null, threat: 'Phishing aos colaboradores', likelihood: 1, impact: 2, score: 2, level: 'low',
+    treatment: 'accept', acceptanceJustification: 'Formação anual já cobre o essencial.',
+  }),
 ]
 
 export const page = <T,>(items: T[], total = items.length, pageNo = 0) => ({ items, page: pageNo, pageSize: 100, total })

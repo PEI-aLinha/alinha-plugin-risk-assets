@@ -17,7 +17,19 @@ describe('riskForm', () => {
 
   it('builds the request body with trimmed text and nulls for what is empty', () => {
     const form = { ...emptyForm('a1'), threat: '  Ransomware ', vulnerability: '   ', likelihood: 2, impact: 3 }
-    expect(toInput(form)).toEqual({ assetId: 'a1', threat: 'Ransomware', vulnerability: null, likelihood: 2, impact: 3, treatment: null, ownerId: null })
+    expect(toInput(form)).toEqual({ assetId: 'a1', threat: 'Ransomware', vulnerability: null, likelihood: 2, impact: 3, treatment: null, ownerId: null, acceptanceJustification: null, plainLanguage: null })
+  })
+
+  it('asks why a risk is accepted, and sends the reason only with accept', () => {
+    const form = { ...emptyForm(), threat: 'Phishing', likelihood: 1, impact: 1, treatment: 'accept' as const }
+    expect(validate(form)).toEqual({ acceptanceJustification: 'Explique porque é que a empresa aceita este risco.' })
+    expect(validate({ ...form, acceptanceJustification: 'z'.repeat(1001) }))
+      .toEqual({ acceptanceJustification: 'Use no máximo 1000 caracteres.' })
+    const accepted = { ...form, acceptanceJustification: ' Custo maior que o impacto. ', plainLanguage: ' Um email falso. ' }
+    expect(toInput(accepted)).toMatchObject({ acceptanceJustification: 'Custo maior que o impacto.', plainLanguage: 'Um email falso.' })
+    expect(toInput({ ...accepted, treatment: 'mitigate' }).acceptanceJustification).toBeNull()
+    expect(validate({ ...form, treatment: 'mitigate', plainLanguage: 'p'.repeat(301) }))
+      .toEqual({ plainLanguage: 'Use no máximo 300 caracteres.' })
   })
 
   it('finds the step of the first error', () => {

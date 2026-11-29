@@ -34,12 +34,23 @@ describe('RiskEditDrawer', () => {
     expect(threat).toHaveValue('Ransomware no servidor de produção')
     expect(within(dialog).getByRole('radio', { name: /Mitigar/ })).toBeChecked()
 
+    expect(within(dialog).getByRole('textbox', { name: /O que isto significa para a empresa/ }))
+      .toHaveValue('Um vírus pode parar a produção durante dias.')
+
+    // Accepting asks why, before the request.
     fireEvent.click(within(dialog).getByRole('radio', { name: /Aceitar/ }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar alterações' }))
+    const justification = await within(dialog).findByRole('textbox', { name: /Justificação da aceitação/ })
+    expect(await within(dialog).findByText('Explique porque é que a empresa aceita este risco.')).toBeInTheDocument()
+    expect(api.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')).toBe(false)
 
+    fireEvent.change(justification, { target: { value: 'O custo de tratar é maior do que o impacto.' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar alterações' }))
     await waitFor(() => expect(putBody(api)).toEqual({
       assetId: SERVER, threat: 'Ransomware no servidor de produção', vulnerability: 'Cópias de segurança no mesmo servidor',
       likelihood: 2, impact: 3, treatment: 'accept', ownerId: RUI, version: 3,
+      acceptanceJustification: 'O custo de tratar é maior do que o impacto.',
+      plainLanguage: 'Um vírus pode parar a produção durante dias.',
     }))
     expect(await screen.findByText('Risco atualizado')).toBeInTheDocument()
   })
