@@ -1,0 +1,51 @@
+import type { components } from '@alinha/api-client'
+
+export type Risk = components['schemas']['Risk']
+export type RiskPage = components['schemas']['RiskPage']
+export type RiskInput = components['schemas']['RiskInput']
+export type RiskUpdate = components['schemas']['RiskUpdate']
+export type RiskMatrixConfig = components['schemas']['RiskMatrix']
+export type RiskTreatment = components['schemas']['RiskTreatment']
+export type RiskOwner = components['schemas']['RiskOwner']
+export type Asset = components['schemas']['Asset']
+export type AssetPage = components['schemas']['AssetPage']
+export type AssetType = components['schemas']['AssetType']
+
+/** Query keys of the risk register; every one starts with the plugin id, so invalidating `risks` reaches them all. */
+export const KEYS = {
+  risks: ['risk-assets', 'risks'] as const,
+  matrix: ['risk-assets', 'risk-matrix'] as const,
+  owners: ['risk-assets', 'risk-owners'] as const,
+  assets: ['risk-assets', 'assets'] as const,
+}
+
+/** ISO/IEC 27005 treatment options, in the order the form shows them (wording from the prototype). */
+export const TREATMENTS: { value: RiskTreatment; label: string; hint: string }[] = [
+  { value: 'mitigate', label: 'Mitigar', hint: 'Reduzir o risco com medidas do plano de ação (ISO/IEC 27005: modificar).' },
+  { value: 'accept', label: 'Aceitar', hint: 'Manter o risco como está, de forma consciente (reter).' },
+  { value: 'avoid', label: 'Evitar', hint: 'Deixar de fazer a atividade que cria o risco.' },
+  { value: 'transfer', label: 'Partilhar', hint: 'Transferir parte do risco, por exemplo para um seguro ou fornecedor.' },
+]
+
+export const TREATMENT_LABEL: Record<RiskTreatment, string> = Object.fromEntries(
+  TREATMENTS.map((t) => [t.value, t.label]),
+) as Record<RiskTreatment, string>
+
+export const ASSET_TYPE_LABEL: Record<AssetType, string> = {
+  server: 'Servidor',
+  network: 'Rede',
+  application: 'Aplicação',
+  database: 'Base de dados',
+  equipment: 'Equipamento',
+  'cloud-service': 'Serviço na nuvem',
+  storage: 'Armazenamento',
+  'ot-system': 'Sistema industrial',
+  other: 'Outro',
+}
+
+export const LEVEL_LABEL = { low: 'baixo', medium: 'médio', high: 'alto' } as const
+
+/** Shown when a risk is about the organization as a whole. */
+export const WHOLE_ORGANIZATION = 'Toda a organização'
+/** Shown when a risk's asset was deleted from the inventory since. */
+export const ASSET_REMOVED = 'Ativo removido do inventário'

@@ -1,0 +1,156 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import { ApiError } from '@alinha/plugin-sdk'
+import { RisksPage } from './RisksPage'
+import { ASSETS, MATRIX, MATRIX_5X5, OWNERS, RISKS, page, risk } from '../test/fixtures'
+import { RESPONSIBLE, fakeApi, renderWithHost } from '../test/renderWithHost'
+
+const LIST = '/risk-assets/risks?page=0&pageSize=100'
+const ASSET_LIST = '/risk-assets/assets?page=0&pageSize=100'
+
+const routes = (over: Record<string, unknown> = {}) => ({
+  [LIST]: page(RISKS),
+  '/risk-assets/risk-matrix': MATRIX,
+  [ASSET_LIST]: page(ASSETS),
+  '/risk-assets/risk-owners': OWNERS,
+  ...over,
+})
+
+/** Rows of the register (not of the heat map), without the header row. */
+const rows = () => within(screen.getByRole('table', { name: /Riscos registados/ })).getAllByRole('row').slice(1)
+
+describe('RisksPage', () => {
+  it('lists the risks in the API order, with the level the server sent', async () => {
+    // The server's level wins even where the bands would say otherwise: the UI never computes it.
+    const odd = [RISKS[0], { ...RISKS[1], level: 'high' as const }, RISKS[2]]
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes({ [LIST]: page(odd) })) } })
+
+    await screen.findByRole('heading', { name: /Riscos registados · 3/ })
+    const [first, second, third] = rows()
+    expect(first).toHaveTextContent('Ransomware no servidor de produção')
+    expect(second).toHaveTextContent('Acesso ao ERP sem MFA')
+    expect(third).toHaveTextContent('Phishing aos colaboradores')
+    expect(within(second).getByText('Alto')).toBeInTheDocument()
+  })
+
+  it('shows asset names, the whole organization, treatment and owner', async () => {
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes()) } })
+    const table = await screen.findByRole('table', { name: /Riscos registados/ })
+    const [first, , third] = within(table).getAllByRole('row').slice(1)
+    expect(within(first).getByText('Servidor de produção')).toBeInTheDocument()
+    expect(within(first).getByText('Mitigar')).toBeInTheDocument()
+    expect(within(first).getByText('Rui Santos')).toBeInTheDocument()
+    expect(within(third).getByText('Toda a organização')).toBeInTheDocument()
+    expect(within(third).getByText('Por decidir')).toBeInTheDocument()
+  })
+
+  it('says when a risk\'s asset is no longer in the inventory', async () => {
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes({ [LIST]: page([risk({ id: 'x', assetId: 'gone', threat: 'Órfão' })]) })) } })
+    expect(await screen.findAllByText('Ativo removido do inventário')).not.toHaveLength(0)
+  })
+
+  it('highlights the most severe risk and opens it', async () => {
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes()) } })
+    const card = (await screen.findByRole('heading', { name: 'Risco mais grave' })).parentElement!
+    expect(within(card).getByText('Ransomware no servidor de produção')).toBeInTheDocument()
+    expect(within(card).getByText('Alto')).toBeInTheDocument()
+
+    fireEvent.click(within(card.parentElement!).getByRole('button', { name: 'Abrir risco' }))
+    expect(await screen.findByRole('dialog', { name: 'Ransomware no servidor de produção' })).toBeInTheDocument()
+  })
+
+  it('mentions other risks with the same top score', async () => {
+    const tied = [RISKS[0], { ...RISKS[1], id: 'r9', score: 6, level: 'high' as const }, RISKS[2]]
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes({ [LIST]: page(tied) })) } })
+    expect(await screen.findByText('Há mais 1 risco com a mesma gravidade.')).toBeInTheDocument()
+  })
+
+  it('reads every page of the register', async () => {
+    const many = Array.from({ length: 101 }, (_, i) => risk({ id: `p${i}`, threat: `Risco ${i}` }))
+    renderWithHost(<RisksPage />, {
+      host: {
+        api: fakeApi(routes({
+          [LIST]: page(many.slice(0, 100), 101),
+          '/risk-assets/risks?page=1&pageSize=100': page(many.slice(100), 101, 1),
+        })),
+      },
+    })
+    expect(await screen.findByRole('heading', { name: /Riscos registados · 101/ })).toBeInTheDocument()
+  })
+
+  it('filters the list by a cell of the heat map, and shows them all again', async () => {
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes()) } })
+    await screen.findByRole('table', { name: /Riscos registados/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Probabilidade Média, impacto Alto: nível Alto, 1 risco' }))
+
+    expect(rows()).toHaveLength(1)
+    expect(screen.getByText('A mostrar 1 de 3 riscos (filtro da matriz).')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar todos' }))
+    expect(rows()).toHaveLength(3)
+  })
+
+  it('says when a cell of the heat map has no risk', async () => {
+    renderWithHost(<RisksPage />, { url: '/portfolio/acme/risks?likelihood=3&impact=3', host: { api: fakeApi(routes()) } })
+    expect(await screen.findByText('Nenhum risco neste quadrado da matriz.')).toBeInTheDocument()
+  })
+
+  it('draws a 5×5 matrix from the server without code changes', async () => {
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes({ '/risk-assets/risk-matrix': MATRIX_5X5 })) } })
+    const map = await screen.findByRole('table', { name: /Matriz de risco/ })
+    expect(within(map).getAllByRole('button')).toHaveLength(25)
+    expect(screen.getByText('5×5')).toBeInTheDocument()
+  })
+
+  it('counts the risks of each level as the server classified them', async () => {
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes()) } })
+    const counts = await screen.findByRole('list', { name: 'Riscos por nível' })
+    expect(within(counts).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Alto1', 'Médio1', 'Baixo1'])
+  })
+
+  it('lets the Designated Officer read the register, without editing', async () => {
+    renderWithHost(<RisksPage />, { url: '/org/acme/risks?risk=r1', host: { can: RESPONSIBLE, api: fakeApi(routes()) } })
+
+    expect(await screen.findByRole('heading', { name: 'Riscos', level: 1 })).toBeInTheDocument()
+    expect(await screen.findByText(/Só de leitura/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Novo risco' })).not.toBeInTheDocument()
+    const drawer = await screen.findByRole('dialog', { name: 'Ransomware no servidor de produção' })
+    expect(within(drawer).getByText('Média × Alto = 6 (probabilidade × impacto)')).toBeInTheDocument()
+    expect(within(drawer).getByText('Rui Santos')).toBeInTheDocument()
+    expect(within(drawer).queryByRole('textbox')).not.toBeInTheDocument()
+    expect(within(drawer).queryByRole('button', { name: 'Guardar alterações' })).not.toBeInTheDocument()
+  })
+
+  it('does not open the wizard for the Designated Officer', async () => {
+    renderWithHost(<RisksPage />, { url: '/org/acme/risks?new=1', host: { can: RESPONSIBLE, api: fakeApi(routes()) } })
+    await screen.findByRole('table', { name: /Riscos registados/ })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('invites the consultant to register the first risk', async () => {
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes({ [LIST]: page([]) })) } })
+    expect(await screen.findByText('Ainda não há riscos registados')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Registar o primeiro risco' }))
+    expect(await screen.findByRole('dialog', { name: 'Novo risco' })).toBeInTheDocument()
+  })
+
+  it('tells the Designated Officer when no risk is registered yet', async () => {
+    renderWithHost(<RisksPage />, { url: '/org/acme/risks', host: { can: RESPONSIBLE, api: fakeApi(routes({ [LIST]: page([]) })) } })
+    expect(await screen.findByText('A sua consultora ainda não registou riscos da organização.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Registar o primeiro risco' })).not.toBeInTheDocument()
+  })
+
+  it('shows an error with a retry when the register cannot be read', async () => {
+    const api = fakeApi(routes({ [LIST]: new ApiError(503, LIST, undefined, { code: 'X', detail: 'Serviço indisponível.' }) }))
+    renderWithHost(<RisksPage />, { host: { api } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }))
+    await waitFor(() => expect(api.mock.calls.filter(([p]) => p === LIST).length).toBeGreaterThan(1))
+  })
+
+  it('still shows the register when the owners cannot be read', async () => {
+    renderWithHost(<RisksPage />, {
+      host: { api: fakeApi(routes({ '/risk-assets/risk-owners': new ApiError(503, 'x', undefined, { code: 'IDENTITY_UNAVAILABLE', detail: 'x' }) })) },
+    })
+    const table = await screen.findByRole('table', { name: /Riscos registados/ })
+    expect(within(table).getAllByRole('row')).toHaveLength(4)
+  })
+})
