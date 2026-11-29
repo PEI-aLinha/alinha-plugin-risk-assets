@@ -14,6 +14,8 @@ data class RiskInput(
     val impact: Int? = null,
     val treatment: String? = null,
     val ownerId: UUID? = null,
+    val acceptanceJustification: String? = null,
+    val plainLanguage: String? = null,
 )
 
 /** A valid risk: trimmed text, values of the matrix's scales. */
@@ -25,12 +27,18 @@ data class RiskData(
     val impact: Int,
     val treatment: RiskTreatment?,
     val ownerId: UUID?,
+    /** Why the risk is accepted; only with [RiskTreatment.ACCEPT], and then required. */
+    val acceptanceJustification: String? = null,
+    /** The risk in plain words, for the Designated Officer. */
+    val plainLanguage: String? = null,
 ) {
     val score: Int get() = likelihood * impact
 }
 
 const val THREAT_MAX = 200
 const val VULNERABILITY_MAX = 500
+const val ACCEPTANCE_JUSTIFICATION_MAX = 1000
+const val PLAIN_LANGUAGE_MAX = 300
 
 object RiskValidator {
     /**
@@ -72,9 +80,28 @@ object RiskValidator {
                 ?: null.also { errors += FieldError("treatment", "Escolha uma das opções de tratamento.") }
         }
 
+        // Only an accepted risk keeps a justification: with another treatment it is dropped, not refused, so changing
+        // the treatment in the form never fails on a field the form no longer shows.
+        val justification = input.acceptanceJustification?.trim()?.ifEmpty { null }
+            ?.takeIf { treatment == RiskTreatment.ACCEPT }
+        when {
+            treatment == RiskTreatment.ACCEPT && justification == null ->
+                errors += FieldError("acceptanceJustification", "Explique porque é que a empresa aceita este risco.")
+            justification != null && justification.length > ACCEPTANCE_JUSTIFICATION_MAX ->
+                errors += FieldError("acceptanceJustification", "Use no máximo $ACCEPTANCE_JUSTIFICATION_MAX caracteres.")
+        }
+
+        val plainLanguage = input.plainLanguage?.trim()?.ifEmpty { null }
+        if (plainLanguage != null && plainLanguage.length > PLAIN_LANGUAGE_MAX) {
+            errors += FieldError("plainLanguage", "Use no máximo $PLAIN_LANGUAGE_MAX caracteres.")
+        }
+
         if (errors.isNotEmpty()) return Validation.Invalid(errors)
         return Validation.Valid(
-            RiskData(input.assetId, threat, vulnerability, input.likelihood!!, input.impact!!, treatment, input.ownerId),
+            RiskData(
+                input.assetId, threat, vulnerability, input.likelihood!!, input.impact!!, treatment, input.ownerId,
+                justification, plainLanguage,
+            ),
         )
     }
 

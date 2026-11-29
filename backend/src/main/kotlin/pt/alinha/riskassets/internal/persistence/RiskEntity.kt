@@ -46,11 +46,18 @@ class RiskEntity(
     @Column(name = "owner_id")
     var ownerId: UUID? = risk.ownerId
         protected set
+    @Column(name = "acceptance_justification")
+    var acceptanceJustification: String? = risk.acceptanceJustification
+        protected set
+    @Column(name = "plain_language")
+    var plainLanguage: String? = risk.plainLanguage
+        protected set
     @Column(name = "updated_at", nullable = false)
     var updatedAt: Instant = createdAt
         protected set
 
-    fun toData() = RiskData(assetId, threat, vulnerability, likelihood, impact, treatment, ownerId)
+    fun toData() =
+        RiskData(assetId, threat, vulnerability, likelihood, impact, treatment, ownerId, acceptanceJustification, plainLanguage)
 
     /** Applies [risk] and returns the names of the fields that changed (for the audit trail, no values). */
     fun update(risk: RiskData, at: Instant): List<String> {
@@ -63,6 +70,8 @@ class RiskEntity(
             "impact".takeIf { before.impact != risk.impact },
             "treatment".takeIf { before.treatment != risk.treatment },
             "ownerId".takeIf { before.ownerId != risk.ownerId },
+            "acceptanceJustification".takeIf { before.acceptanceJustification != risk.acceptanceJustification },
+            "plainLanguage".takeIf { before.plainLanguage != risk.plainLanguage },
         )
         if (changed.isEmpty()) return changed
         assetId = risk.assetId
@@ -73,6 +82,8 @@ class RiskEntity(
         score = risk.score
         treatment = risk.treatment
         ownerId = risk.ownerId
+        acceptanceJustification = risk.acceptanceJustification
+        plainLanguage = risk.plainLanguage
         updatedAt = at
         return changed
     }
