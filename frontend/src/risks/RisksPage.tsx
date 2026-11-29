@@ -113,7 +113,7 @@ export function RisksPage() {
       ) : (
         <div className="flex flex-col gap-6">
           {canEdit && <NextAction risks={all} onOpen={openRisk} />}
-          <SeverestRisk risks={all} assetName={names.asset(all[0])} onOpen={openRisk} />
+          <SeverestRisk risks={all} assetName={names.asset(all[0])} onOpen={openRisk} forClient={!canEdit} />
           {canEdit ? <>{heatMap}{table}</> : <>{table}{heatMap}</>}
         </div>
       )}

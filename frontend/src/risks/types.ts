@@ -49,3 +49,6 @@ export const LEVEL_LABEL = { low: 'baixo', medium: 'médio', high: 'alto' } as c
 export const WHOLE_ORGANIZATION = 'Toda a organização'
 /** Shown when a risk's asset was deleted from the inventory since. */
 export const ASSET_REMOVED = 'Ativo removido do inventário'
+
+/** What the Designated Officer reads as the risk's name: the plain-language sentence when the consultant wrote one. */
+export const clientTitle = (risk: Pick<Risk, 'threat' | 'plainLanguage'>) => risk.plainLanguage ?? risk.threat

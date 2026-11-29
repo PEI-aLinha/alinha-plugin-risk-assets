@@ -13,13 +13,19 @@ describe('exportRisks', () => {
 
   it('writes the register in the list order, with the server\'s level and plain labels', () => {
     const [header, first, , third] = risksCsv(RISKS, MATRIX, names, false).split('\r\n')
-    expect(header).toBe('"Risco";"Ativo";"Fragilidade";"Probabilidade";"Impacto";"Nível";"Tratamento";"Responsável pelo risco"')
-    expect(first).toBe('"Ransomware no servidor de produção";"Servidor";"Cópias de segurança no mesmo servidor";"Média";"Alto";"alto";"Mitigar";"Rui Santos"')
-    expect(third).toContain('"Por decidir";""')
+    expect(header).toBe('"Risco";"O que isto significa para a empresa";"Ativo";"Fragilidade";"Probabilidade";"Impacto";"Nível";'
+      + '"Tratamento";"Justificação da aceitação";"Responsável pelo risco"')
+    expect(first).toBe('"Ransomware no servidor de produção";"Um vírus pode parar a produção durante dias.";"Servidor";'
+      + '"Cópias de segurança no mesmo servidor";"Média";"Alto";"alto";"Mitigar";"";"Rui Santos"')
+    expect(third).toContain('"Aceitar";"Formação anual já cobre o essencial.";""')
   })
 
   it('names the first column for the client', () => {
-    expect(risksCsv(RISKS, MATRIX, names, true).startsWith('"O que pode acontecer"')).toBe(true)
+    const [header, first, second] = risksCsv(RISKS, MATRIX, names, true).split('\r\n')
+    expect(header.startsWith('"O que pode acontecer";"Ativo"')).toBe(true)
+    // The plain-language sentence when there is one, the threat otherwise.
+    expect(first.startsWith('"Um vírus pode parar a produção durante dias.";"Servidor"')).toBe(true)
+    expect(second.startsWith('"Acesso ao ERP sem MFA";')).toBe(true)
   })
 
   it('downloads the file with a BOM so Excel reads the accents', () => {

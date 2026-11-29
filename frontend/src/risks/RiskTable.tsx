@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Avatar, DataTable, RiskBadge, initialsOf, type ColumnDef } from '@alinha/ui'
-import { TREATMENT_LABEL, type Risk } from './types'
+import { clientTitle, TREATMENT_LABEL, type Risk } from './types'
 
 export interface RiskNames {
   asset: (risk: Risk) => string
@@ -31,9 +31,10 @@ function Person({ name }: { name: string | null }) {
 
 /** The register in the server's order (highest score first): no column re-sorts it, so the list reads top-down. */
 export function RiskTable({ risks, names, highlightId, onOpen, forClient = false, empty }: RiskTableProps) {
+  const title = (r: Risk) => (forClient ? clientTitle(r) : r.threat)
   const riskCell = (r: Risk) => (
     <div className="min-w-0">
-      <p className="font-bold text-ink">{r.threat}</p>
+      <p className="font-bold text-ink">{title(r)}</p>
       <p className="text-[0.8125rem] text-ink-soft">{names.asset(r)}</p>
     </div>
   )
@@ -58,12 +59,12 @@ export function RiskTable({ risks, names, highlightId, onOpen, forClient = false
       ]
   return (
     <DataTable data={risks} columns={columns} getRowId={(r) => r.id} onRowClick={onOpen}
-      rowLabel={(r) => `Abrir risco ${r.threat}`} caption="Riscos registados, do mais grave para o menos grave"
+      rowLabel={(r) => `Abrir risco ${title(r)}`} caption="Riscos registados, do mais grave para o menos grave"
       highlightId={highlightId} empty={empty}
       renderCard={(r) => (
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="font-bold text-ink">{r.threat}</p>
+            <p className="font-bold text-ink">{title(r)}</p>
             <p className="text-[0.8125rem] text-ink-soft">{names.asset(r)}</p>
             <p className="mt-1 text-[0.8125rem] text-ink-soft">{r.treatment ? TREATMENT_LABEL[r.treatment] : 'Por decidir'}</p>
           </div>

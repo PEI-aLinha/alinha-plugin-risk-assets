@@ -1,11 +1,16 @@
 import { Button, Card, RiskBadge } from '@alinha/ui'
-import type { Risk } from './types'
+import { clientTitle, type Risk } from './types'
 
 /**
  * The most severe risk, first thing on the page (usability task 14: "identify the most severe risk"). The register
  * comes highest score first, so it is the first one; others with the same score are mentioned, not hidden.
  */
-export function SeverestRisk({ risks, assetName, onOpen }: { risks: Risk[]; assetName: string; onOpen: (risk: Risk) => void }) {
+export function SeverestRisk({ risks, assetName, onOpen, forClient = false }: {
+  risks: Risk[]
+  assetName: string
+  onOpen: (risk: Risk) => void
+  forClient?: boolean
+}) {
   const [top] = risks
   if (!top) return null
   const ties = risks.filter((r) => r.score === top.score).length - 1
@@ -15,7 +20,7 @@ export function SeverestRisk({ risks, assetName, onOpen }: { risks: Risk[]; asse
         <h2 id="severest-risk" className="text-[0.8125rem] font-semibold text-ink-soft">Risco mais grave</h2>
         <div className="flex flex-wrap items-center gap-2.5">
           <RiskBadge level={top.level} size="lg" />
-          <p className="text-[1.125rem] font-bold text-ink">{top.threat}</p>
+          <p className="text-[1.125rem] font-bold text-ink">{forClient ? clientTitle(top) : top.threat}</p>
         </div>
         <p className="text-[0.875rem] text-ink-soft">{assetName}</p>
         {ties > 0 && (

@@ -13,6 +13,7 @@ interface AuditEvent {
 const FIELD_LABEL: Record<string, string> = {
   assetId: 'o ativo', threat: 'a ameaça', vulnerability: 'a fragilidade', likelihood: 'a probabilidade',
   impact: 'o impacto', treatment: 'o tratamento', ownerId: 'o responsável',
+  acceptanceJustification: 'a justificação da aceitação', plainLanguage: 'a frase para a empresa',
 }
 
 const level = (v: unknown) => (typeof v === 'string' && v in LEVEL_LABEL ? LEVEL_LABEL[v as keyof typeof LEVEL_LABEL] : null)

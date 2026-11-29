@@ -41,7 +41,8 @@ describe('RisksPage', () => {
     expect(within(first).getByText('Mitigar')).toBeInTheDocument()
     expect(within(first).getByText('Rui Santos')).toBeInTheDocument()
     expect(within(third).getByText('Toda a organização')).toBeInTheDocument()
-    expect(within(third).getByText('Por decidir')).toBeInTheDocument()
+    expect(within(third).getByText('Aceitar')).toBeInTheDocument()
+    expect(within(first).getByText('Ransomware no servidor de produção')).toBeInTheDocument()
   })
 
   it('says when a risk\'s asset is no longer in the inventory', async () => {
@@ -140,11 +141,23 @@ describe('RisksPage', () => {
     expect(screen.queryByRole('button', { name: 'Novo risco' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Próxima ação' })).not.toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'O que está a ser feito', hidden: true })).toBeInTheDocument()
-    const drawer = await screen.findByRole('dialog', { name: 'Ransomware no servidor de produção' })
+    // The Designated Officer reads the plain-language sentence; the technical name stays in the drawer.
+    const table = screen.getByRole('table', { name: /Riscos registados/, hidden: true })
+    expect(within(table).getByText('Um vírus pode parar a produção durante dias.')).toBeInTheDocument()
+    const drawer = await screen.findByRole('dialog', { name: 'Um vírus pode parar a produção durante dias.' })
+    expect(within(drawer).getByText('Ransomware no servidor de produção')).toBeInTheDocument()
     expect(within(drawer).getByText('Média × Alto = 6 (probabilidade × impacto)')).toBeInTheDocument()
     expect(within(drawer).getByText('Rui Santos')).toBeInTheDocument()
     expect(within(drawer).queryByRole('textbox')).not.toBeInTheDocument()
     expect(within(drawer).queryByRole('button', { name: 'Guardar alterações' })).not.toBeInTheDocument()
+  })
+
+  it('tells the Designated Officer why an accepted risk was accepted', async () => {
+    renderWithHost(<RisksPage />, { url: '/org/acme/risks?risk=r3', host: { can: RESPONSIBLE, api: fakeApi(routes()) } })
+    const drawer = await screen.findByRole('dialog', { name: 'Phishing aos colaboradores' })
+    expect(within(drawer).getByText('Porque foi aceite')).toBeInTheDocument()
+    expect(within(drawer).getByText('Formação anual já cobre o essencial.')).toBeInTheDocument()
+    expect(within(drawer).queryByText('Nome técnico')).not.toBeInTheDocument()
   })
 
   it('does not open the wizard for the Designated Officer', async () => {
