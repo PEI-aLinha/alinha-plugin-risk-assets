@@ -1,8 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { errorMessage } from '@alinha/plugin-sdk'
-import { Button, Drawer, Note, RiskBadge, useToast } from '@alinha/ui'
+import { Button, Drawer, Note, RiskBadge, Tabs, useToast } from '@alinha/ui'
 import { DiscardDialog } from './DiscardDialog'
+import { RiskHistory } from './RiskHistory'
 import { AssessFields, IdentifyFields, TreatFields } from './RiskFields'
 import { formOf, toInput, validate } from './riskForm'
 import { useAllAssets, useRiskOwners, useUpdateRisk } from './queries'
@@ -19,6 +20,7 @@ export function RiskEditDrawer({ risk, matrix, onClose }: { risk: Risk; matrix: 
   const state = useRiskFormState(initial)
   const { form, errors } = state
   const [asking, setAsking] = useState(false)
+  const [tab, setTab] = useState('risk')
   const assets = useAllAssets()
   const owners = useRiskOwners()
   const update = useUpdateRisk(risk.id)
@@ -45,35 +47,44 @@ export function RiskEditDrawer({ risk, matrix, onClose }: { risk: Risk; matrix: 
   const close = () => (state.dirty ? setAsking(true) : onClose())
   const formId = `risk-edit-${risk.id}`
 
+  const formView = (
+    <div ref={state.container}>
+      <form id={formId} noValidate onSubmit={save} className="flex flex-col gap-[18px]">
+        <Section title="Identificar"><IdentifyFields form={form} errors={errors} onChange={state.change} assets={assets} /></Section>
+        <Section title="Avaliar"><AssessFields form={form} errors={errors} onChange={state.change} matrix={matrix} /></Section>
+        <Section title="Tratar"><TreatFields form={form} errors={errors} onChange={state.change} owners={owners} /></Section>
+        {server.conflict && (
+          <Note>
+            <span className="flex flex-col items-start gap-2">
+              <span>{errorMessage(update.error)}</span>
+              <span>Ao recarregar, o que escreveu aqui é substituído pelo que está guardado.</span>
+              <Button variant="secondary" size="sm" onClick={() => void queryClient.invalidateQueries({ queryKey: KEYS.risks })}>
+                Recarregar o risco
+              </Button>
+            </span>
+          </Note>
+        )}
+        {server.general && <p role="alert" className="text-[0.8125rem] font-semibold text-danger">{server.general}</p>}
+      </form>
+    </div>
+  )
+
   return (
     <>
       <Drawer open onOpenChange={(o) => !o && close()} width={600} eyebrow="Registo de riscos · ISO/IEC 27005"
         title={risk.threat} chip={<RiskBadge level={risk.level} prefix="Risco " />}
         footer={(
           <>
-            <Button variant="secondary" onClick={close}>Cancelar</Button>
-            <Button type="submit" form={formId} loading={update.isPending} disabled={server.conflict}>Guardar alterações</Button>
+            <Button variant="secondary" onClick={close}>{tab === 'risk' ? 'Cancelar' : 'Fechar'}</Button>
+            {tab === 'risk' && (
+              <Button type="submit" form={formId} loading={update.isPending} disabled={server.conflict}>Guardar alterações</Button>
+            )}
           </>
         )}>
-        <div ref={state.container}>
-          <form id={formId} noValidate onSubmit={save} className="flex flex-col gap-[18px]">
-            <Section title="Identificar"><IdentifyFields form={form} errors={errors} onChange={state.change} assets={assets} /></Section>
-            <Section title="Avaliar"><AssessFields form={form} errors={errors} onChange={state.change} matrix={matrix} /></Section>
-            <Section title="Tratar"><TreatFields form={form} errors={errors} onChange={state.change} owners={owners} /></Section>
-            {server.conflict && (
-              <Note>
-                <span className="flex flex-col items-start gap-2">
-                  <span>{errorMessage(update.error)}</span>
-                  <span>Ao recarregar, o que escreveu aqui é substituído pelo que está guardado.</span>
-                  <Button variant="secondary" size="sm" onClick={() => void queryClient.invalidateQueries({ queryKey: KEYS.risks })}>
-                    Recarregar o risco
-                  </Button>
-                </span>
-              </Note>
-            )}
-            {server.general && <p role="alert" className="text-[0.8125rem] font-semibold text-danger">{server.general}</p>}
-          </form>
-        </div>
+        <Tabs value={tab} onValueChange={setTab} tabs={[
+          { value: 'risk', label: 'Risco', content: formView },
+          { value: 'history', label: 'Histórico', content: <RiskHistory riskId={risk.id} /> },
+        ]} />
       </Drawer>
       <DiscardDialog open={asking} what="as alterações" onKeep={() => setAsking(false)} onDiscard={onClose} />
     </>
