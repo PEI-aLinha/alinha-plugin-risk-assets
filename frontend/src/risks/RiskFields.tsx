@@ -1,8 +1,11 @@
 import { errorMessage } from '@alinha/plugin-sdk'
 import { Field, RadioGroup, RiskBadge, Select, TextArea, TextInput, levelForScore, type RadioOption, type SelectOption } from '@alinha/ui'
+import { WithHelp } from './HelpToggle'
 import type { RiskErrors, RiskForm } from './riskForm'
 import { THREAT_MAX, VULNERABILITY_MAX } from './riskForm'
 import { ASSET_REMOVED, ASSET_TYPE_LABEL, TREATMENTS, type Asset, type RiskMatrixConfig, type RiskOwner, type RiskTreatment } from './types'
+
+const LEVEL_WORD = { low: 'Baixo', medium: 'Médio', high: 'Alto' } as const
 
 /** Radix Select cannot hold an empty value: this one stands for "no asset" / "no owner". */
 const NONE = 'none'
@@ -26,19 +29,23 @@ export function IdentifyFields({ form, errors, onChange, assets }: FieldsProps &
       : 'Equipamentos, sistemas e dados importantes para a empresa, do inventário de ativos.'
   return (
     <>
-      <Field label="Ativo afetado" optional hint={hint} error={errors.assetId}>
-        {(p) => (
-          <Select id={p.id} describedBy={p.describedBy} invalid={p.invalid} options={options}
-            value={form.assetId ?? NONE} onChange={(v) => onChange({ assetId: v === NONE ? null : v })} />
-        )}
-      </Field>
-      <Field label="Ameaça" hint="O que pode correr mal, em poucas palavras." error={errors.threat}>
-        {(p) => (
-          <TextInput id={p.id} aria-describedby={p.describedBy} aria-required={p.required} invalid={p.invalid}
-            maxLength={THREAT_MAX} placeholder="Ex.: Ransomware no servidor de produção"
-            value={form.threat} onChange={(e) => onChange({ threat: e.target.value })} />
-        )}
-      </Field>
+      <WithHelp term="ativo">
+        <Field label="Ativo afetado" optional hint={hint} error={errors.assetId}>
+          {(p) => (
+            <Select id={p.id} describedBy={p.describedBy} invalid={p.invalid} options={options}
+              value={form.assetId ?? NONE} onChange={(v) => onChange({ assetId: v === NONE ? null : v })} />
+          )}
+        </Field>
+      </WithHelp>
+      <WithHelp term="ameaca">
+        <Field label="Ameaça" hint="O que pode correr mal, em poucas palavras." error={errors.threat}>
+          {(p) => (
+            <TextInput id={p.id} aria-describedby={p.describedBy} aria-required={p.required} invalid={p.invalid}
+              maxLength={THREAT_MAX} placeholder="Ex.: Ransomware no servidor de produção"
+              value={form.threat} onChange={(e) => onChange({ threat: e.target.value })} />
+          )}
+        </Field>
+      </WithHelp>
       <Field label="Fragilidade" optional hint="O que deixa a ameaça acontecer. Ex.: cópias de segurança no mesmo servidor."
         error={errors.vulnerability}>
         {(p) => (
@@ -60,8 +67,10 @@ function scaleOptions(steps: RiskMatrixConfig['likelihood'], current: number | n
 }
 
 export function AssessFields({ form, errors, onChange, matrix }: FieldsProps & { matrix: RiskMatrixConfig }) {
+  const nothingChosen = form.likelihood === null && form.impact === null
   return (
     <>
+      {nothingChosen && <p className="text-[0.8125rem] text-muted">Escolha um nível. Cada um tem uma explicação curta.</p>}
       <RadioGroup name="likelihood" legend="Probabilidade" columns={matrix.likelihood.length <= 3 ? 3 : 1}
         options={scaleOptions(matrix.likelihood, form.likelihood)} value={form.likelihood === null ? null : String(form.likelihood)}
         onChange={(v) => onChange({ likelihood: Number(v) })} error={errors.likelihood} />
@@ -86,11 +95,14 @@ export function LevelPreview({ form, matrix }: { form: RiskForm; matrix: RiskMat
     <div className="flex items-center justify-between gap-4 rounded-[12px] border border-line-soft bg-paper-soft px-4 py-3.5" aria-live="polite">
       <div className="min-w-0">
         <p className="text-[0.8125rem] font-semibold text-ink-soft">Nível de risco · calculado pelo sistema</p>
-        <p className="mt-1 text-[0.9375rem] text-ink">
+        <p className="mt-1 text-[0.9375rem] font-bold text-ink">
           {known
-            ? `${label(matrix.likelihood, likelihood)} × ${label(matrix.impact, impact)} = ${likelihood * impact}`
+            ? `${label(matrix.likelihood, likelihood)} × ${label(matrix.impact, impact)} = ${level ? LEVEL_WORD[level] : 'sem nível'}`
             : 'Escolha a probabilidade e o impacto.'}
         </p>
+        {known && (
+          <p className="text-[0.8125rem] text-ink-soft">Regra: probabilidade × impacto = {likelihood} × {impact} = {likelihood * impact}</p>
+        )}
       </div>
       {level && <RiskBadge level={level} size="lg" />}
     </div>

@@ -107,12 +107,39 @@ describe('RisksPage', () => {
     expect(within(counts).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Alto1', 'Médio1', 'Baixo1'])
   })
 
+  it('asks the consultant to decide the treatment of high risks', async () => {
+    const undecided = [{ ...RISKS[0], treatment: null }, ...RISKS.slice(1)]
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes({ [LIST]: page(undecided) })) } })
+    const next = await screen.findByRole('region', { name: 'Próxima ação' })
+    expect(within(next).getByRole('heading', { name: 'Decida o tratamento de 1 risco alto' })).toBeInTheDocument()
+    fireEvent.click(within(next).getByRole('button', { name: /Abrir risco/ }))
+    expect(await screen.findByRole('dialog', { name: 'Ransomware no servidor de produção' })).toBeInTheDocument()
+  })
+
+  it('shows no next action when every high risk has a treatment', async () => {
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes()) } })
+    await screen.findByRole('table', { name: /Riscos registados/ })
+    expect(screen.queryByRole('region', { name: 'Próxima ação' })).not.toBeInTheDocument()
+  })
+
+  it('exports the register', async () => {
+    const urls: Blob[] = []
+    URL.createObjectURL = (b: Blob) => { urls.push(b); return 'blob:x' }
+    URL.revokeObjectURL = () => {}
+    HTMLAnchorElement.prototype.click = () => {}
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes()) } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Exportar registo' }))
+    expect(await urls[0].text()).toContain('Ransomware no servidor de produção')
+  })
+
   it('lets the Designated Officer read the register, without editing', async () => {
     renderWithHost(<RisksPage />, { url: '/org/acme/risks?risk=r1', host: { can: RESPONSIBLE, api: fakeApi(routes()) } })
 
     expect(await screen.findByRole('heading', { name: 'Riscos', level: 1 })).toBeInTheDocument()
     expect(await screen.findByText(/Só de leitura/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Novo risco' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Próxima ação' })).not.toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'O que está a ser feito', hidden: true })).toBeInTheDocument()
     const drawer = await screen.findByRole('dialog', { name: 'Ransomware no servidor de produção' })
     expect(within(drawer).getByText('Média × Alto = 6 (probabilidade × impacto)')).toBeInTheDocument()
     expect(within(drawer).getByText('Rui Santos')).toBeInTheDocument()

@@ -53,6 +53,17 @@ describe('RiskWizard', () => {
     expect(within(dialog).getByText('Escolha o impacto.')).toBeInTheDocument()
   })
 
+  it('explains a term next to its field', async () => {
+    const { dialog } = await open()
+    const [assetHelp, threatHelp] = within(dialog).getAllByRole('button', { name: 'O que é?' })
+    expect(assetHelp).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(threatHelp)
+    expect(threatHelp).toHaveAttribute('aria-expanded', 'true')
+    expect(within(dialog).getByText(/O acontecimento que causa o problema/)).toBeInTheDocument()
+    // The help is not part of the field's name.
+    expect(threat(dialog)).toBeInTheDocument()
+  })
+
   it('offers only this organization\'s assets, or none', async () => {
     const { dialog } = await open()
     fireEvent.click(within(dialog).getByRole('combobox', { name: /Ativo afetado/ }))
@@ -84,9 +95,12 @@ describe('RiskWizard', () => {
     fireEvent.change(threat(dialog), { target: { value: 'Ransomware' } })
     next(dialog)
     expect(await within(dialog).findByText('Escolha a probabilidade e o impacto.')).toBeInTheDocument()
+    expect(within(dialog).getByText('Escolha um nível. Cada um tem uma explicação curta.')).toBeInTheDocument()
     fireEvent.click(within(dialog).getByRole('radio', { name: /Média/ }))
     fireEvent.click(within(dialog).getByRole('radio', { name: /^Alto/ }))
-    expect(within(dialog).getByText('Média × Alto = 6')).toBeInTheDocument()
+    expect(within(dialog).getByText('Média × Alto = Alto')).toBeInTheDocument()
+    expect(within(dialog).getByText('Regra: probabilidade × impacto = 2 × 3 = 6')).toBeInTheDocument()
+    expect(within(dialog).queryByText('Escolha um nível. Cada um tem uma explicação curta.')).not.toBeInTheDocument()
   })
 
   it('chooses the owner among the organization\'s people', async () => {

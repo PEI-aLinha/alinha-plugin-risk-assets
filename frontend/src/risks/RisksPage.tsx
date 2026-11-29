@@ -1,8 +1,10 @@
-import { ShieldAlert } from 'lucide-react'
+import { Download, ShieldAlert } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import { useHost } from '@alinha/plugin-sdk'
 import { Button, EmptyState, ErrorState, Note, PageHeader, SkeletonRows, type MatrixCell } from '@alinha/ui'
+import { downloadCsv, risksCsv } from './exportRisks'
 import { MatrixCard } from './MatrixCard'
+import { NextAction } from './NextAction'
 import { RiskEditDrawer } from './RiskEditDrawer'
 import { RiskReadDrawer } from './RiskReadDrawer'
 import { RiskTable, type RiskNames } from './RiskTable'
@@ -19,7 +21,7 @@ import { ASSET_REMOVED, WHOLE_ORGANIZATION, type Risk } from './types'
  * the list by a cell of the heat map.
  */
 export function RisksPage() {
-  const { can } = useHost()
+  const { can, organization } = useHost()
   const canEdit = can('risk', 'edit')
   const [params, setParams] = useSearchParams()
   const risks = useAllRisks()
@@ -60,9 +62,15 @@ export function RisksPage() {
       subtitle={canEdit
         ? 'Segundo a ISO/IEC 27005. O nível é calculado pelo sistema: probabilidade × impacto.'
         : 'Os riscos que a consultora identificou na sua organização e o que está decidido para cada um.'}
-      actions={canEdit && risks.data && risks.data.length > 0
-        ? <Button onClick={() => update((p) => p.set('new', '1'))}>Novo risco</Button>
-        : undefined}
+      actions={risks.data && risks.data.length > 0 && matrix.data ? (
+        <>
+          <Button variant="secondary" icon={<Download className="size-4" aria-hidden />}
+            onClick={() => downloadCsv(`registo-de-riscos-${organization?.slug ?? 'organizacao'}.csv`, risksCsv(risks.data, matrix.data, names, !canEdit))}>
+            Exportar registo
+          </Button>
+          {canEdit && <Button onClick={() => update((p) => p.set('new', '1'))}>Novo risco</Button>}
+        </>
+      ) : undefined}
     />
   )
 
@@ -86,7 +94,7 @@ export function RisksPage() {
       <h2 id="risk-list" className="text-[1.125rem] font-bold text-ink">
         {canEdit ? 'Riscos registados' : 'O que pode correr mal'} · {all.length}
       </h2>
-      <RiskTable risks={shown} names={names} highlightId={all[0]?.id ?? null} onOpen={openRisk}
+      <RiskTable risks={shown} names={names} highlightId={all[0]?.id ?? null} onOpen={openRisk} forClient={!canEdit}
         empty={<p className="p-6 text-center text-ink-soft">Nenhum risco neste quadrado da matriz.</p>} />
       {selected && <p className="text-[0.8125rem] text-muted">A mostrar {shown.length} de {all.length} riscos (filtro da matriz).</p>}
     </section>
@@ -104,6 +112,7 @@ export function RisksPage() {
         </EmptyState>
       ) : (
         <div className="flex flex-col gap-6">
+          {canEdit && <NextAction risks={all} onOpen={openRisk} />}
           <SeverestRisk risks={all} assetName={names.asset(all[0])} onOpen={openRisk} />
           {canEdit ? <>{heatMap}{table}</> : <>{table}{heatMap}</>}
         </div>
