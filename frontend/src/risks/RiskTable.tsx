@@ -43,7 +43,10 @@ function Person({ name }: { name: string | null }) {
   )
 }
 
-/** The register in the server's order (highest score first): no column re-sorts it, so the list reads top-down. */
+/**
+ * The register in the server's order (highest score first), so the list reads top-down. Only "Ações ligadas" can
+ * re-sort it, on request.
+ */
 export function RiskTable({ risks, names, highlightId, onOpen, forClient = false, empty }: RiskTableProps) {
   const title = (r: Risk) => (forClient ? clientTitle(r) : r.threat)
   const riskCell = (r: Risk) => (
@@ -66,7 +69,11 @@ export function RiskTable({ risks, names, highlightId, onOpen, forClient = false
         level,
         { id: 'risk', header: 'Risco', enableSorting: false, cell: ({ row }) => riskCell(row.original) },
         { id: 'treatment', header: 'Tratamento', enableSorting: false, meta: { width: 140 }, cell: ({ row }) => treatment(row.original) },
-        { id: 'actions', header: 'Ações ligadas', enableSorting: false, meta: { width: 112 }, cell: ({ row }) => linkedActions(row.original) },
+        {
+          // The one column that sorts (prototype): to find the risks that still need actions.
+          id: 'actions', header: 'Ações ligadas', accessorFn: (r) => r.actionIds.length, sortDescFirst: true,
+          meta: { width: 112 }, cell: ({ row }) => linkedActions(row.original),
+        },
         {
           id: 'owner', header: 'Responsável pelo risco', enableSorting: false, meta: { width: 190 },
           cell: ({ row }) => <Person name={names.owner(row.original)} />,

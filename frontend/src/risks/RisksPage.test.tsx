@@ -135,6 +135,10 @@ describe('RisksPage', () => {
     const [first, second] = within(table).getAllByRole('row').slice(1)
     expect(within(first).getByText('2 ações')).toBeInTheDocument()
     expect(within(second).getByText('Nenhuma')).toBeInTheDocument()
+    // Sorting by it brings the risks without actions first, on request.
+    fireEvent.click(within(within(table).getByRole('columnheader', { name: 'Ações ligadas' })).getByRole('button'))
+    fireEvent.click(within(within(table).getByRole('columnheader', { name: 'Ações ligadas' })).getByRole('button'))
+    expect(within(table).getAllByRole('row').slice(1).at(-1)).toHaveTextContent('Ransomware no servidor de produção')
   })
 
   it('says the linked actions moved up the roadmap after saving a high risk, with before and after', async () => {
