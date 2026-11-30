@@ -147,8 +147,10 @@ describe('RisksPage', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Ransomware no servidor de produção' })
     fireEvent.change(within(dialog).getByRole('textbox', { name: /^Fragilidade/ }), { target: { value: 'Sem cópias fora do servidor' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar alterações' }))
+    // The page is inert while the drawer closes (slower on CI): wait for it to go before using the notice.
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ransomware no servidor de produção' })).not.toBeInTheDocument())
     const status = await screen.findByText('As ações ligadas ao risco "Ransomware no servidor de produção" subiram no roadmap.')
-    fireEvent.click(within(status.closest('[role="status"]') as HTMLElement).getByRole('button', { name: 'Ver antes e depois' }))
+    fireEvent.click(await within(status.closest('[role="status"]') as HTMLElement).findByRole('button', { name: 'Ver antes e depois' }))
     const before = await screen.findByRole('dialog', { name: 'Antes e depois no roadmap' })
     expect(within(before).getByLabelText('Subiu 1 posições: era a 2.ª, agora é a 1.ª')).toBeInTheDocument()
   })
