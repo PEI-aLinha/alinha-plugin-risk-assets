@@ -1,6 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { useApiMutation, useApiQuery, useHost } from '@alinha/plugin-sdk'
-import { KEYS, type Asset, type Risk, type RiskInput, type RiskMatrixConfig, type RiskOwner, type RiskUpdate } from './types'
+import { ApiError, useApiMutation, useApiQuery, useHost } from '@alinha/plugin-sdk'
+import {
+  KEYS, type Asset, type Risk, type RiskInput, type RiskMatrixConfig, type RiskOwner, type RiskUpdate, type Roadmap,
+  type RoadmapAction, type RoadmapActionProposal,
+} from './types'
 
 /** The API's largest page (ADR 0003). */
 export const PAGE_SIZE = 100
@@ -46,3 +49,28 @@ export const useRegisterRisk = () =>
 
 export const useUpdateRisk = (id: string) =>
   useApiMutation<RiskUpdate, Risk>({ method: 'PUT', path: `/risk-assets/risks/${id}`, invalidates: [KEYS.risks] })
+
+/**
+ * The organization's current roadmap, ranked by its risks (assessment plugin, `GET /assessment/roadmap`). Only for
+ * whoever has `roadmap:read`; `null` when there is no roadmap yet (`404`).
+ */
+export function useRoadmap() {
+  const { api, can } = useHost()
+  const enabled = can('roadmap', 'read')
+  return useQuery<Roadmap | null>({
+    queryKey: [...KEYS.roadmap],
+    queryFn: async ({ signal }) => {
+      try {
+        return await api<Roadmap>('/assessment/roadmap', { signal })
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return null
+        throw e
+      }
+    },
+    enabled,
+  })
+}
+
+/** "Propor nova ação": a new action at the end of the roadmap. */
+export const useProposeAction = () =>
+  useApiMutation<RoadmapActionProposal, RoadmapAction>({ path: '/assessment/roadmap/actions', invalidates: [KEYS.roadmap] })

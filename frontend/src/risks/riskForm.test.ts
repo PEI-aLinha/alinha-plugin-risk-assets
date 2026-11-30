@@ -17,7 +17,7 @@ describe('riskForm', () => {
 
   it('builds the request body with trimmed text and nulls for what is empty', () => {
     const form = { ...emptyForm('a1'), threat: '  Ransomware ', vulnerability: '   ', likelihood: 2, impact: 3 }
-    expect(toInput(form)).toEqual({ assetId: 'a1', threat: 'Ransomware', vulnerability: null, likelihood: 2, impact: 3, treatment: null, ownerId: null, acceptanceJustification: null, plainLanguage: null })
+    expect(toInput(form)).toEqual({ assetId: 'a1', threat: 'Ransomware', vulnerability: null, likelihood: 2, impact: 3, treatment: null, ownerId: null, acceptanceJustification: null, plainLanguage: null, actionIds: [] })
   })
 
   it('asks why a risk is accepted, and sends the reason only with accept', () => {
@@ -28,8 +28,24 @@ describe('riskForm', () => {
     const accepted = { ...form, acceptanceJustification: ' Custo maior que o impacto. ', plainLanguage: ' Um email falso. ' }
     expect(toInput(accepted)).toMatchObject({ acceptanceJustification: 'Custo maior que o impacto.', plainLanguage: 'Um email falso.' })
     expect(toInput({ ...accepted, treatment: 'mitigate' }).acceptanceJustification).toBeNull()
-    expect(validate({ ...form, treatment: 'mitigate', plainLanguage: 'p'.repeat(301) }))
+    expect(validate({ ...form, treatment: 'mitigate', actionIds: ['a'], plainLanguage: 'p'.repeat(301) }))
       .toEqual({ plainLanguage: 'Use no máximo 300 caracteres.' })
+  })
+
+  it('asks for a roadmap action to mitigate, in the Tratar step, and sends actions only with mitigate', () => {
+    const form = { ...emptyForm(), threat: 'Ransomware', likelihood: 2, impact: 3, treatment: 'mitigate' as const }
+    expect(validate(form)).toEqual({
+      actionIds: 'Para mitigar, ligue pelo menos uma ação do roadmap (ou proponha uma nova).',
+    })
+    expect(firstStepWithError(validate(form))).toBe(2)
+    expect(toInput({ ...form, actionIds: ['a', 'a', 'b'] }).actionIds).toEqual(['a', 'b'])
+    expect(toInput({ ...form, treatment: 'accept', acceptanceJustification: 'x', actionIds: ['a'] }).actionIds).toEqual([])
+  })
+
+  it('compares the linked actions as a set', () => {
+    const form = { ...emptyForm(), actionIds: ['a', 'b'] }
+    expect(isSameForm(form, { ...form, actionIds: ['b', 'a'] })).toBe(true)
+    expect(isSameForm(form, { ...form, actionIds: ['a'] })).toBe(false)
   })
 
   it('finds the step of the first error', () => {

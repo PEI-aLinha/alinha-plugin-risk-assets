@@ -1,9 +1,10 @@
 import { errorMessage } from '@alinha/plugin-sdk'
 import { Field, RadioGroup, RiskBadge, Select, TextArea, TextInput, levelForScore, type RadioOption, type SelectOption } from '@alinha/ui'
 import { WithHelp } from './HelpToggle'
+import { RoadmapActionPicker } from './RoadmapActionPicker'
 import type { RiskErrors, RiskForm } from './riskForm'
 import { ACCEPTANCE_JUSTIFICATION_MAX, PLAIN_LANGUAGE_MAX, THREAT_MAX, VULNERABILITY_MAX } from './riskForm'
-import { ASSET_REMOVED, ASSET_TYPE_LABEL, TREATMENTS, type Asset, type RiskMatrixConfig, type RiskOwner, type RiskTreatment } from './types'
+import { ASSET_REMOVED, ASSET_TYPE_LABEL, TREATMENTS, type Asset, type AssetType, type RiskMatrixConfig, type RiskOwner, type RiskTreatment } from './types'
 
 const LEVEL_WORD = { low: 'Baixo', medium: 'Médio', high: 'Alto' } as const
 
@@ -117,7 +118,11 @@ export function LevelPreview({ form, matrix }: { form: RiskForm; matrix: RiskMat
   )
 }
 
-export function TreatFields({ form, errors, onChange, owners }: FieldsProps & { owners: { data?: RiskOwner[]; isPending: boolean; error: unknown } }) {
+export function TreatFields({ form, errors, onChange, owners, assetType }: FieldsProps & {
+  owners: { data?: RiskOwner[]; isPending: boolean; error: unknown }
+  /** Type of the asset at risk, to suggest roadmap actions; none for a risk to the whole organization. */
+  assetType?: AssetType | null
+}) {
   const options: SelectOption[] = [
     { value: NONE, label: 'Sem responsável' },
     ...(owners.data ?? []).map((o) => ({ value: o.id, label: o.name })),
@@ -144,6 +149,10 @@ export function TreatFields({ form, errors, onChange, owners }: FieldsProps & { 
               value={form.acceptanceJustification} onChange={(e) => onChange({ acceptanceJustification: e.target.value })} />
           )}
         </Field>
+      )}
+      {form.treatment === 'mitigate' && (
+        <RoadmapActionPicker value={form.actionIds} onChange={(actionIds) => onChange({ actionIds })}
+          assetType={assetType} error={errors.actionIds} />
       )}
       <Field label="Responsável pelo risco" optional hint={hint} error={errors.ownerId}>
         {(p) => (

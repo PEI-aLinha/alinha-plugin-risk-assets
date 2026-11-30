@@ -79,7 +79,8 @@ export function RiskWizard({ matrix, assetId = null, onClose }: RiskWizardProps)
           <form id={formId} noValidate onSubmit={next} className="flex flex-col gap-[18px]">
             {step === 0 && <IdentifyFields form={form} errors={errors} onChange={state.change} assets={assets} />}
             {step === 1 && <AssessFields form={form} errors={errors} onChange={state.change} matrix={matrix} />}
-            {step === 2 && <TreatFields form={form} errors={errors} onChange={state.change} owners={owners} />}
+            {step === 2 && <TreatFields form={form} errors={errors} onChange={state.change} owners={owners}
+              assetType={assets.data?.find((a) => a.id === form.assetId)?.type} />}
             {server.general && <p role="alert" className="text-[0.8125rem] font-semibold text-danger">{server.general}</p>}
           </form>
         </div>

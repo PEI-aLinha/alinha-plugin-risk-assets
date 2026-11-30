@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@alinha/plugin-sdk'
 import { RisksPage } from './RisksPage'
-import { ASSETS, MATRIX, OWNERS, RISKS, RUI, SERVER, page, risk } from '../test/fixtures'
+import { ASSETS, MATRIX, OWNERS, RISKS, ROADMAP, RUI, SERVER, page, risk } from '../test/fixtures'
 import { fakeApi, renderWithHost } from '../test/renderWithHost'
 
 const LIST = '/risk-assets/risks?page=0&pageSize=100'
@@ -13,6 +13,7 @@ const routes = (put: unknown, list: unknown = page(RISKS)) => ({
   '/risk-assets/risk-matrix': MATRIX,
   '/risk-assets/assets?page=0&pageSize=100': page(ASSETS),
   '/risk-assets/risk-owners': OWNERS,
+  '/assessment/roadmap': ROADMAP,
   [PUT]: put,
 })
 
@@ -50,7 +51,7 @@ describe('RiskEditDrawer', () => {
       assetId: SERVER, threat: 'Ransomware no servidor de produção', vulnerability: 'Cópias de segurança no mesmo servidor',
       likelihood: 2, impact: 3, treatment: 'accept', ownerId: RUI, version: 3,
       acceptanceJustification: 'O custo de tratar é maior do que o impacto.',
-      plainLanguage: 'Um vírus pode parar a produção durante dias.',
+      plainLanguage: 'Um vírus pode parar a produção durante dias.', actionIds: [],
     }))
     expect(await screen.findByText('Risco atualizado')).toBeInTheDocument()
   })

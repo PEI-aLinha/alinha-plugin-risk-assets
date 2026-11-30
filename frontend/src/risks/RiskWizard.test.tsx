@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@alinha/plugin-sdk'
 import { RisksPage } from './RisksPage'
-import { ASSETS, ERP, MATRIX, OWNERS, RISKS, RUI, SERVER, page } from '../test/fixtures'
+import { ACT_BACKUPS, ACT_MFA, ASSETS, ERP, MATRIX, OWNERS, RISKS, ROADMAP, RUI, SERVER, page } from '../test/fixtures'
 import { fakeApi, renderWithHost } from '../test/renderWithHost'
 
 const routes = (post: unknown = (_: string, init?: RequestInit) => ({ ...RISKS[0], ...JSON.parse(String(init?.body)), id: 'new' })) => ({
@@ -10,6 +10,7 @@ const routes = (post: unknown = (_: string, init?: RequestInit) => ({ ...RISKS[0
   '/risk-assets/risk-matrix': MATRIX,
   '/risk-assets/assets?page=0&pageSize=100': page(ASSETS),
   '/risk-assets/risk-owners': OWNERS,
+  '/assessment/roadmap': ROADMAP,
   'POST /risk-assets/risks': post,
 })
 
@@ -33,7 +34,7 @@ async function toLastStep(dialog: HTMLElement) {
 }
 
 const sentBody = (api: ReturnType<typeof fakeApi>) => {
-  const call = api.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'POST')
+  const call = api.mock.calls.find(([path, init]) => path === '/risk-assets/risks' && (init as RequestInit | undefined)?.method === 'POST')
   return JSON.parse(String((call![1] as RequestInit).body))
 }
 
@@ -81,12 +82,13 @@ describe('RiskWizard', () => {
     expect(within(dialog).getByText('Ransomware no servidor')).toBeInTheDocument() // the summary of step 1
 
     fireEvent.click(within(dialog).getByRole('radio', { name: /Mitigar/ }))
+    fireEvent.click(await within(dialog).findByRole('checkbox', { name: /Ativar dois fatores/ }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Registar risco' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Novo risco' })).not.toBeInTheDocument())
     expect(sentBody(api)).toEqual({
       assetId: SERVER, threat: 'Ransomware no servidor', vulnerability: null, likelihood: 2, impact: 3, treatment: 'mitigate', ownerId: null,
-      acceptanceJustification: null, plainLanguage: null,
+      acceptanceJustification: null, plainLanguage: null, actionIds: [ACT_MFA],
     })
     expect(await screen.findByText('Risco "Ransomware no servidor" registado')).toBeInTheDocument()
   })
@@ -168,5 +170,57 @@ describe('RiskWizard', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Seguinte' }))
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Voltar' }))
     expect(await within(dialog).findByText(/Passo 1 de 3/)).toBeInTheDocument()
+  })
+
+  it('asks for a roadmap action to mitigate, suggested ones first', async () => {
+    const { dialog, api } = await open(`/portfolio/acme/risks?new=1&asset=${SERVER}`)
+    await toLastStep(dialog)
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Mitigar/ }))
+    const group = await within(dialog).findByRole('group', { name: 'Ações do roadmap que mitigam este risco' })
+    const boxes = await within(group).findAllByRole('checkbox')
+    // A server: MFA and backups are suggested, then the planned order.
+    expect(boxes.map((b) => b.closest('div')?.textContent)).toEqual([
+      expect.stringContaining('Ativar dois fatores'),
+      expect.stringContaining('Fazer e testar cópias'),
+      expect.stringContaining('Aprovar a Política'),
+    ])
+    expect(within(group).getAllByText(/sugerida para este ativo/)).toHaveLength(2)
+    expect(within(group).getByText(/sem prazo/)).toBeInTheDocument()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Registar risco' }))
+    expect(await within(dialog).findByText('Para mitigar, ligue pelo menos uma ação do roadmap (ou proponha uma nova).'))
+      .toBeInTheDocument()
+    expect(api.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'POST')).toBe(false)
+  })
+
+  it('proposes a new action and links it', async () => {
+    const proposed = { ...ROADMAP.actions[2], id: 'new-action', title: 'Isolar as cópias de segurança da rede', controlId: null,
+      proposed: true, dueOn: null, baseRank: 4, rank: 4 }
+    const api = fakeApi({ ...routes(), 'POST /assessment/roadmap/actions': proposed })
+    const { dialog } = await open(`/portfolio/acme/risks?new=1&asset=${SERVER}`, api)
+    await toLastStep(dialog)
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Mitigar/ }))
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Propor nova ação' }))
+    const input = within(dialog).getByRole('textbox', { name: /Nova ação para o roadmap/ })
+    fireEvent.change(input, { target: { value: 'abc' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Propor ação' }))
+    expect(await within(dialog).findByText('Descreva a ação em poucas palavras.')).toBeInTheDocument()
+
+    fireEvent.change(input, { target: { value: 'Isolar as cópias de segurança da rede' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Propor ação' }))
+    expect(await screen.findByText('Ação proposta para o roadmap')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Registar risco' }))
+    await waitFor(() => expect(sentBody(api).actionIds).toEqual(['new-action']))
+    const proposal = api.mock.calls.find(([path]) => path === '/assessment/roadmap/actions')
+    expect(JSON.parse(String((proposal![1] as RequestInit).body))).toEqual({ title: 'Isolar as cópias de segurança da rede' })
+  })
+
+  it('cannot mitigate before the organization has a roadmap', async () => {
+    const noRoadmap = new ApiError(404, '/assessment/roadmap', undefined, { code: 'ROADMAP_NOT_FOUND', detail: 'x' })
+    const { dialog } = await open(undefined, fakeApi({ ...routes(), '/assessment/roadmap': noRoadmap }))
+    await toLastStep(dialog)
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Mitigar/ }))
+    expect(await within(dialog).findByText(/Ainda não há roadmap para esta organização/)).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Propor nova ação' })).not.toBeInTheDocument()
   })
 })

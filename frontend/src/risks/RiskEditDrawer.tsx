@@ -52,7 +52,8 @@ export function RiskEditDrawer({ risk, matrix, onClose }: { risk: Risk; matrix: 
       <form id={formId} noValidate onSubmit={save} className="flex flex-col gap-[18px]">
         <Section title="Identificar"><IdentifyFields form={form} errors={errors} onChange={state.change} assets={assets} /></Section>
         <Section title="Avaliar"><AssessFields form={form} errors={errors} onChange={state.change} matrix={matrix} /></Section>
-        <Section title="Tratar"><TreatFields form={form} errors={errors} onChange={state.change} owners={owners} /></Section>
+        <Section title="Tratar"><TreatFields form={form} errors={errors} onChange={state.change} owners={owners}
+              assetType={assets.data?.find((a) => a.id === form.assetId)?.type} /></Section>
         {server.conflict && (
           <Note>
             <span className="flex flex-col items-start gap-2">
