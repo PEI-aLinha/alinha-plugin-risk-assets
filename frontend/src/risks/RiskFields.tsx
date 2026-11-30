@@ -134,7 +134,7 @@ export function TreatFields({ form, errors, onChange, owners, assetType }: Field
     ? errorMessage(owners.error)
     : owners.isPending
       ? 'A carregar as pessoas da organização…'
-      : 'Pessoa da empresa que acompanha o risco.'
+      : 'Pessoa da empresa que acompanha o risco. Recebe as ações ligadas.'
   return (
     <>
       <RadioGroup<RiskTreatment> name="treatment" legend="Tratamento (ISO/IEC 27005, opcional)" columns={2}
