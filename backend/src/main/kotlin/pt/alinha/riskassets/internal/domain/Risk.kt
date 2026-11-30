@@ -16,6 +16,8 @@ data class RiskInput(
     val ownerId: UUID? = null,
     val acceptanceJustification: String? = null,
     val plainLanguage: String? = null,
+    /** Roadmap actions that mitigate the risk (US36); null is the same as none. */
+    val actionIds: List<UUID>? = null,
 )
 
 /** A valid risk: trimmed text, values of the matrix's scales. */
@@ -31,6 +33,8 @@ data class RiskData(
     val acceptanceJustification: String? = null,
     /** The risk in plain words, for the Designated Officer. */
     val plainLanguage: String? = null,
+    /** Roadmap actions that mitigate the risk; only with [RiskTreatment.MITIGATE], and then at least one. */
+    val actionIds: Set<UUID> = emptySet(),
 ) {
     val score: Int get() = likelihood * impact
 }
@@ -39,6 +43,7 @@ const val THREAT_MAX = 200
 const val VULNERABILITY_MAX = 500
 const val ACCEPTANCE_JUSTIFICATION_MAX = 1000
 const val PLAIN_LANGUAGE_MAX = 300
+const val LINKED_ACTIONS_MAX = 20
 
 object RiskValidator {
     /**
@@ -96,11 +101,21 @@ object RiskValidator {
             errors += FieldError("plainLanguage", "Use no máximo $PLAIN_LANGUAGE_MAX caracteres.")
         }
 
+        val actionIds = input.actionIds.orEmpty().toSet()
+        when {
+            treatment == RiskTreatment.MITIGATE && actionIds.isEmpty() ->
+                errors += FieldError("actionIds", "Para mitigar, ligue pelo menos uma ação do roadmap (ou proponha uma nova).")
+            treatment != RiskTreatment.MITIGATE && actionIds.isNotEmpty() ->
+                errors += FieldError("actionIds", "Só se ligam ações do roadmap a riscos a mitigar.")
+            actionIds.size > LINKED_ACTIONS_MAX ->
+                errors += FieldError("actionIds", "Ligue no máximo $LINKED_ACTIONS_MAX ações.")
+        }
+
         if (errors.isNotEmpty()) return Validation.Invalid(errors)
         return Validation.Valid(
             RiskData(
                 input.assetId, threat, vulnerability, input.likelihood!!, input.impact!!, treatment, input.ownerId,
-                justification, plainLanguage,
+                justification, plainLanguage, actionIds,
             ),
         )
     }

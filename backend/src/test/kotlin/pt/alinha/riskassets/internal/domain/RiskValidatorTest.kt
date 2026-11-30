@@ -46,7 +46,7 @@ class RiskValidatorTest {
 
     @Test
     fun `a justification is dropped with any other treatment`() {
-        val mitigated = (RiskValidator.validate(valid.copy(treatment = "mitigate", acceptanceJustification = "Já não"), matrix) as Validation.Valid).value
+        val mitigated = (RiskValidator.validate(valid.copy(treatment = "mitigate", acceptanceJustification = "Já não", actionIds = listOf(UUID.randomUUID())), matrix) as Validation.Valid).value
         assertThat(mitigated.acceptanceJustification).isNull()
         val undecided = (RiskValidator.validate(valid.copy(acceptanceJustification = "x".repeat(2000)), matrix) as Validation.Valid).value
         assertThat(undecided.acceptanceJustification).isNull()
@@ -92,5 +92,28 @@ class RiskValidatorTest {
     fun `refuses text that is too long`() {
         assertThat(errorsOf(valid.copy(threat = "a".repeat(THREAT_MAX + 1), vulnerability = "b".repeat(VULNERABILITY_MAX + 1))))
             .containsExactly("threat", "vulnerability")
+    }
+
+    @Test
+    fun `a mitigated risk needs at least one roadmap action`() {
+        assertThat(errorsOf(valid.copy(treatment = "mitigate"))).containsExactly("actionIds")
+        assertThat(errorsOf(valid.copy(treatment = "mitigate", actionIds = emptyList()))).containsExactly("actionIds")
+    }
+
+    @Test
+    fun `only a mitigated risk links roadmap actions`() {
+        val action = listOf(UUID.randomUUID())
+        assertThat(errorsOf(valid.copy(treatment = "accept", acceptanceJustification = "Custo alto", actionIds = action)))
+            .containsExactly("actionIds")
+        assertThat(errorsOf(valid.copy(actionIds = action))).containsExactly("actionIds")
+    }
+
+    @Test
+    fun `drops repeated actions and refuses more than the limit`() {
+        val action = UUID.randomUUID()
+        val risk = (RiskValidator.validate(valid.copy(treatment = "mitigate", actionIds = listOf(action, action)), matrix) as Validation.Valid).value
+        assertThat(risk.actionIds).containsExactly(action)
+        val many = List(LINKED_ACTIONS_MAX + 1) { UUID.randomUUID() }
+        assertThat(errorsOf(valid.copy(treatment = "mitigate", actionIds = many))).containsExactly("actionIds")
     }
 }
