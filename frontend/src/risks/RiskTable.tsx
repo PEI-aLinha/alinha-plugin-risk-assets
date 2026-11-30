@@ -66,9 +66,9 @@ export function RiskTable({ risks, names, highlightId, onOpen, forClient = false
         level,
         { id: 'risk', header: 'Risco', enableSorting: false, cell: ({ row }) => riskCell(row.original) },
         { id: 'treatment', header: 'Tratamento', enableSorting: false, meta: { width: 140 }, cell: ({ row }) => treatment(row.original) },
-        { id: 'actions', header: 'Ações ligadas', enableSorting: false, meta: { width: 130 }, cell: ({ row }) => linkedActions(row.original) },
+        { id: 'actions', header: 'Ações ligadas', enableSorting: false, meta: { width: 112 }, cell: ({ row }) => linkedActions(row.original) },
         {
-          id: 'owner', header: 'Responsável pelo risco', enableSorting: false, meta: { width: 220 },
+          id: 'owner', header: 'Responsável pelo risco', enableSorting: false, meta: { width: 190 },
           cell: ({ row }) => <Person name={names.owner(row.original)} />,
         },
       ]
