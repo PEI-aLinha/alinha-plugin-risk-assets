@@ -23,6 +23,8 @@ import pt.alinha.core.access.internal.RolePermissionRegistry
 import pt.alinha.core.access.internal.SecurityConfig
 import pt.alinha.core.audit.internal.AuditActor
 import pt.alinha.core.audit.internal.JpaAuditTrail
+import pt.alinha.core.compliance.RoadmapActionRef
+import pt.alinha.core.compliance.RoadmapActions
 import pt.alinha.core.registry.PluginRegistry
 import pt.alinha.core.tenant.IssuedInvitation
 import pt.alinha.core.tenant.PendingInvitation
@@ -62,10 +64,14 @@ import pt.alinha.riskassets.internal.web.RiskProblems
     CriticalServiceCatalog::class, CriticalServiceController::class, RiskAssetsProblems::class,
     AssetInventory::class, AssetController::class,
     RiskService::class, RiskController::class, RiskProblems::class, RiskOwners::class,
+    RiskAssetsApiService::class,
 )
 class RiskAssetsTestApplication {
     @Bean
     fun fakeMembership(tenants: TenantContext) = FakeMembership(tenants)
+
+    @Bean
+    fun fakeRoadmap(tenants: TenantContext) = FakeRoadmap(tenants)
 
     @Bean
     @Primary
@@ -130,4 +136,26 @@ class FakeMembership(private val tenants: TenantContext) : TenantMembership {
     override fun revokeInvitation(invitationId: UUID) = throw UnsupportedOperationException()
     override fun acceptForCurrentUser(token: String): TenantId = throw UnsupportedOperationException()
     override fun removeAnalyst(subject: String) = throw UnsupportedOperationException()
+}
+
+/**
+ * The assessment plugin's roadmap, without the assessment plugin: tests add actions to an organization's roadmap with
+ * [add]. Like the real one, [find] answers for the current tenant only.
+ */
+class FakeRoadmap(private val tenants: TenantContext) : RoadmapActions {
+    private val actions = ConcurrentHashMap<TenantId, List<RoadmapActionRef>>()
+
+    /** A new action of [tenant]'s roadmap, closing [controlId]. */
+    fun add(tenant: UUID, controlId: String? = "GV.OC-01"): UUID {
+        val action = RoadmapActionRef(UUID.randomUUID(), UUID.nameUUIDFromBytes(tenant.toString().toByteArray()), controlId)
+        actions.merge(TenantId(tenant), listOf(action)) { a, b -> a + b }
+        return action.id
+    }
+
+    fun reset(tenant: UUID) {
+        actions.remove(TenantId(tenant))
+    }
+
+    override fun find(ids: Collection<UUID>): List<RoadmapActionRef> =
+        actions[tenants.current()].orEmpty().filter { it.id in ids }
 }

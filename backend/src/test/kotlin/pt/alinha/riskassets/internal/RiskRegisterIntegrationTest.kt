@@ -39,12 +39,14 @@ private fun riskBody(
     version: Long? = null,
     justification: String? = if (treatment == "accept") "O custo de tratar é maior do que o impacto previsto" else null,
     plainLanguage: String? = null,
+    actionIds: List<UUID> = emptyList(),
 ) = """
     {${version?.let { "\"version\": $it," } ?: ""}
      "threat": "$threat", "vulnerability": "Cópias de segurança no mesmo servidor",
      "likelihood": $likelihood, "impact": $impact, "treatment": ${treatment?.let { "\"$it\"" } ?: "null"},
      "acceptanceJustification": ${justification?.let { "\"$it\"" } ?: "null"},
-     "plainLanguage": ${plainLanguage?.let { "\"$it\"" } ?: "null"}}
+     "plainLanguage": ${plainLanguage?.let { "\"$it\"" } ?: "null"},
+     "actionIds": [${actionIds.joinToString { "\"$it\"" }}]}
 """.trimIndent()
 
 @SpringBootTest(classes = [RiskAssetsTestApplication::class])
@@ -63,6 +65,7 @@ class RiskRegisterIntegrationTest {
     @Autowired private lateinit var tx: TransactionTemplate
     @Autowired private lateinit var repository: RiskRepository
     @Autowired private lateinit var tenants: TenantContext
+    @Autowired private lateinit var roadmap: FakeRoadmap
 
     private lateinit var tenant: UUID
 
@@ -105,7 +108,7 @@ class RiskRegisterIntegrationTest {
 
     @Test
     fun `a consultant registers a risk and the server computes its level`() {
-        register(riskBody(likelihood = 2, impact = 3, treatment = "mitigate")).andExpect {
+        register(riskBody(likelihood = 2, impact = 3, treatment = "mitigate", actionIds = listOf(roadmap.add(tenant)))).andExpect {
             status { isCreated() }
             jsonPath("$.score") { value(6) }
             jsonPath("$.level") { value("high") }
@@ -244,7 +247,7 @@ class RiskRegisterIntegrationTest {
             jsonPath("$.errors[0].field") { value("acceptanceJustification") }
         }
         // Another treatment drops the justification; the audit names the fields, never their text.
-        update(id, riskBody(treatment = "mitigate", version = 0)).andExpect {
+        update(id, riskBody(treatment = "mitigate", version = 0, actionIds = listOf(roadmap.add(tenant)))).andExpect {
             status { isOk() }
             jsonPath("$.acceptanceJustification") { value(null) }
             jsonPath("$.plainLanguage") { value(null) }

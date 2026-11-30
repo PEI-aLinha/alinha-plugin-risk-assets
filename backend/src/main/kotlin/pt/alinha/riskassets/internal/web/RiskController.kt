@@ -31,9 +31,12 @@ data class RiskUpdate(
     val ownerId: UUID? = null,
     val acceptanceJustification: String? = null,
     val plainLanguage: String? = null,
+    val actionIds: List<UUID>? = null,
 ) {
-    fun toInput() =
-        RiskInput(assetId, threat, vulnerability, likelihood, impact, treatment, ownerId, acceptanceJustification, plainLanguage)
+    fun toInput() = RiskInput(
+        assetId, threat, vulnerability, likelihood, impact, treatment, ownerId, acceptanceJustification, plainLanguage,
+        actionIds,
+    )
 }
 
 @RestController
