@@ -2,23 +2,19 @@ import { useState } from 'react'
 import { ArrowUp } from 'lucide-react'
 import { Button, Modal } from '@alinha/ui'
 import { useRoadmap } from './queries'
-import type { Risk, RoadmapAction } from './types'
-
-/** The linked actions of [risk] that the risk moved up the roadmap. */
-export function raisedActions(risk: Risk, actions: RoadmapAction[]): RoadmapAction[] {
-  return actions.filter((a) => risk.actionIds.includes(a.id) && a.rank < a.baseRank)
-}
+import type { Risk } from './types'
 
 /**
- * After a high risk is saved with roadmap actions to mitigate it: says that those actions moved up, and shows where
- * each was and is now ("Ver antes e depois"). The ranks come from the assessment plugin, recomputed after the save.
+ * After a high risk is saved with roadmap actions to mitigate it (prototype): says that those actions go up the
+ * roadmap, and shows where each was and is now ("Ver antes e depois"). The ranks come from the assessment plugin,
+ * recomputed after the save; an action already at the top keeps its place.
  */
 export function RoadmapRaised({ risk, onDismiss }: { risk: Risk; onDismiss: () => void }) {
   const roadmap = useRoadmap()
   const [open, setOpen] = useState(false)
   if (risk.level !== 'high' || risk.treatment !== 'mitigate') return null
   const linked = (roadmap.data?.actions ?? []).filter((a) => risk.actionIds.includes(a.id))
-  if (raisedActions(risk, linked).length === 0) return null
+  if (linked.length === 0) return null
   return (
     <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[12px] border border-line-soft bg-signal-soft px-4 py-3">
       <ArrowUp className="size-4 shrink-0 text-ink" aria-hidden />
