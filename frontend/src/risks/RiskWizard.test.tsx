@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@alinha/plugin-sdk'
 import { RisksPage } from './RisksPage'
-import { ACT_BACKUPS, ACT_MFA, ASSETS, ERP, MATRIX, OWNERS, RISKS, ROADMAP, RUI, SERVER, page } from '../test/fixtures'
+import { ACT_MFA, ASSETS, ERP, MATRIX, OWNERS, RISKS, ROADMAP, RUI, SERVER, page } from '../test/fixtures'
 import { fakeApi, renderWithHost } from '../test/renderWithHost'
 
 const routes = (post: unknown = (_: string, init?: RequestInit) => ({ ...RISKS[0], ...JSON.parse(String(init?.body)), id: 'new' })) => ({

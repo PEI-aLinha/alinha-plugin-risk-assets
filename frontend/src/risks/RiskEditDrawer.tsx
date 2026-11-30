@@ -15,7 +15,7 @@ import { KEYS, type Risk, type RiskMatrixConfig } from './types'
  * the meantime the server answers 409 and the person reloads. The page keys this drawer by the risk's version, so a
  * reload opens it again with the saved data.
  */
-export function RiskEditDrawer({ risk, matrix, onClose }: { risk: Risk; matrix: RiskMatrixConfig; onClose: () => void }) {
+export function RiskEditDrawer({ risk, matrix, onClose }: { risk: Risk; matrix: RiskMatrixConfig; onClose: (saved?: Risk) => void }) {
   const [initial] = useState(() => formOf(risk))
   const state = useRiskFormState(initial)
   const { form, errors } = state
@@ -36,9 +36,9 @@ export function RiskEditDrawer({ risk, matrix, onClose }: { risk: Risk; matrix: 
       return
     }
     update.mutate({ ...toInput(form), version: risk.version }, {
-      onSuccess: () => {
+      onSuccess: (saved) => {
         toast.show('Risco atualizado', 'success')
-        onClose()
+        onClose(saved)
       },
       onError: (error) => state.fail(serverErrors(error).fields, 'server'),
     })
@@ -87,7 +87,7 @@ export function RiskEditDrawer({ risk, matrix, onClose }: { risk: Risk; matrix: 
           { value: 'history', label: 'Histórico', content: <RiskHistory riskId={risk.id} /> },
         ]} />
       </Drawer>
-      <DiscardDialog open={asking} what="as alterações" onKeep={() => setAsking(false)} onDiscard={onClose} />
+      <DiscardDialog open={asking} what="as alterações" onKeep={() => setAsking(false)} onDiscard={() => onClose()} />
     </>
   )
 }

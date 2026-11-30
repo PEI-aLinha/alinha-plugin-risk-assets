@@ -32,6 +32,8 @@ describe('RiskHistory', () => {
       .toBe('alterou a probabilidade e o tratamento; o nível passou de alto para médio')
     expect(describeEvent(event('risk.updated', { changed: ['threat', 'vulnerability', 'ownerId'] })))
       .toBe('alterou a ameaça, a fragilidade e o responsável')
+    expect(describeEvent(event('risk.updated', { changed: ['treatment', 'actions'], actionsAdded: ['a'] })))
+      .toBe('alterou o tratamento e as ações do roadmap')
     expect(describeEvent(event('risk.updated', {}))).toBe('alterou o risco')
   })
 

@@ -45,10 +45,10 @@ export const useRiskMatrix = () =>
 export const useRiskOwners = () => useApiQuery<RiskOwner[]>(KEYS.owners, '/risk-assets/risk-owners')
 
 export const useRegisterRisk = () =>
-  useApiMutation<RiskInput, Risk>({ path: '/risk-assets/risks', invalidates: [KEYS.risks] })
+  useApiMutation<RiskInput, Risk>({ path: '/risk-assets/risks', invalidates: [KEYS.risks, KEYS.roadmap] })
 
 export const useUpdateRisk = (id: string) =>
-  useApiMutation<RiskUpdate, Risk>({ method: 'PUT', path: `/risk-assets/risks/${id}`, invalidates: [KEYS.risks] })
+  useApiMutation<RiskUpdate, Risk>({ method: 'PUT', path: `/risk-assets/risks/${id}`, invalidates: [KEYS.risks, KEYS.roadmap] })
 
 /**
  * The organization's current roadmap, ranked by its risks (assessment plugin, `GET /assessment/roadmap`). Only for
