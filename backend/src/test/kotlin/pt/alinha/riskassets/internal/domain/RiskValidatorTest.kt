@@ -35,6 +35,32 @@ class RiskValidatorTest {
     }
 
     @Test
+    fun `an accepted risk needs a justification`() {
+        assertThat(errorsOf(valid.copy(treatment = "accept"))).containsExactly("acceptanceJustification")
+        assertThat(errorsOf(valid.copy(treatment = "accept", acceptanceJustification = "   "))).containsExactly("acceptanceJustification")
+        assertThat(errorsOf(valid.copy(treatment = "accept", acceptanceJustification = "x".repeat(1001))))
+            .containsExactly("acceptanceJustification")
+        val risk = (RiskValidator.validate(valid.copy(treatment = "accept", acceptanceJustification = "  Custo alto  "), matrix) as Validation.Valid).value
+        assertThat(risk.acceptanceJustification).isEqualTo("Custo alto")
+    }
+
+    @Test
+    fun `a justification is dropped with any other treatment`() {
+        val mitigated = (RiskValidator.validate(valid.copy(treatment = "mitigate", acceptanceJustification = "Já não"), matrix) as Validation.Valid).value
+        assertThat(mitigated.acceptanceJustification).isNull()
+        val undecided = (RiskValidator.validate(valid.copy(acceptanceJustification = "x".repeat(2000)), matrix) as Validation.Valid).value
+        assertThat(undecided.acceptanceJustification).isNull()
+    }
+
+    @Test
+    fun `keeps the plain-language sentence, trimmed, up to its limit`() {
+        val risk = (RiskValidator.validate(valid.copy(plainLanguage = "  Um vírus pode parar a produção.  "), matrix) as Validation.Valid).value
+        assertThat(risk.plainLanguage).isEqualTo("Um vírus pode parar a produção.")
+        assertThat((RiskValidator.validate(valid.copy(plainLanguage = " "), matrix) as Validation.Valid).value.plainLanguage).isNull()
+        assertThat(errorsOf(valid.copy(plainLanguage = "x".repeat(301)))).containsExactly("plainLanguage")
+    }
+
+    @Test
     fun `reports every missing field at once`() {
         assertThat(errorsOf(RiskInput())).containsExactly("threat", "likelihood", "impact")
     }
@@ -55,7 +81,7 @@ class RiskValidatorTest {
         val stored = RiskData(null, "Ransomware", null, likelihood = 5, impact = 4, treatment = null, ownerId = null)
 
         // The 3x3 default after a 5x5: the risk can still be edited with its old values...
-        val kept = RiskValidator.validate(valid.copy(likelihood = 5, impact = 4, treatment = "accept"), matrix, stored = stored)
+        val kept = RiskValidator.validate(valid.copy(likelihood = 5, impact = 4, treatment = "accept", acceptanceJustification = "Custo maior do que o impacto"), matrix, stored = stored)
         assertThat((kept as Validation.Valid).value.treatment).isEqualTo(RiskTreatment.ACCEPT)
         // ...but moving to another value off the scale is refused.
         assertThat((RiskValidator.validate(valid.copy(likelihood = 4, impact = 4), matrix, stored = stored) as Validation.Invalid)

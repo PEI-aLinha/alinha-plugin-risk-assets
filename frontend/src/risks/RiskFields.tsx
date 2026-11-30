@@ -1,0 +1,156 @@
+import { errorMessage } from '@alinha/plugin-sdk'
+import { Field, RadioGroup, RiskBadge, Select, TextArea, TextInput, levelForScore, type RadioOption, type SelectOption } from '@alinha/ui'
+import { WithHelp } from './HelpToggle'
+import type { RiskErrors, RiskForm } from './riskForm'
+import { ACCEPTANCE_JUSTIFICATION_MAX, PLAIN_LANGUAGE_MAX, THREAT_MAX, VULNERABILITY_MAX } from './riskForm'
+import { ASSET_REMOVED, ASSET_TYPE_LABEL, TREATMENTS, type Asset, type RiskMatrixConfig, type RiskOwner, type RiskTreatment } from './types'
+
+const LEVEL_WORD = { low: 'Baixo', medium: 'Médio', high: 'Alto' } as const
+
+/** Radix Select cannot hold an empty value: this one stands for "no asset" / "no owner". */
+const NONE = 'none'
+
+export interface FieldsProps {
+  form: RiskForm
+  errors: RiskErrors
+  onChange: (patch: Partial<RiskForm>) => void
+}
+
+export function IdentifyFields({ form, errors, onChange, assets }: FieldsProps & { assets: { data?: Asset[]; isPending: boolean; error: unknown } }) {
+  const options: SelectOption[] = [
+    { value: NONE, label: 'Sem ativo concreto', hint: 'O risco é sobre a organização no seu todo.' },
+    ...(assets.data ?? []).map((a) => ({ value: a.id, label: a.name, hint: ASSET_TYPE_LABEL[a.type] })),
+  ]
+  if (form.assetId && !options.some((o) => o.value === form.assetId)) options.push({ value: form.assetId, label: ASSET_REMOVED })
+  const hint = assets.error
+    ? errorMessage(assets.error)
+    : assets.isPending
+      ? 'A carregar os ativos…'
+      : 'Equipamentos, sistemas e dados importantes para a empresa, do inventário de ativos.'
+  return (
+    <>
+      <WithHelp term="ativo">
+        <Field label="Ativo afetado" optional hint={hint} error={errors.assetId}>
+          {(p) => (
+            <Select id={p.id} describedBy={p.describedBy} invalid={p.invalid} options={options}
+              value={form.assetId ?? NONE} onChange={(v) => onChange({ assetId: v === NONE ? null : v })} />
+          )}
+        </Field>
+      </WithHelp>
+      <WithHelp term="ameaca">
+        <Field label="Ameaça" hint="O que pode correr mal, em poucas palavras." error={errors.threat}>
+          {(p) => (
+            <TextInput id={p.id} aria-describedby={p.describedBy} aria-required={p.required} invalid={p.invalid}
+              maxLength={THREAT_MAX} placeholder="Ex.: Ransomware no servidor de produção"
+              value={form.threat} onChange={(e) => onChange({ threat: e.target.value })} />
+          )}
+        </Field>
+      </WithHelp>
+      <Field label="Fragilidade" optional hint="O que deixa a ameaça acontecer. Ex.: cópias de segurança no mesmo servidor."
+        error={errors.vulnerability}>
+        {(p) => (
+          <TextArea id={p.id} aria-describedby={p.describedBy} invalid={p.invalid} maxLength={VULNERABILITY_MAX}
+            value={form.vulnerability} onChange={(e) => onChange({ vulnerability: e.target.value })} />
+        )}
+      </Field>
+      <Field label="O que isto significa para a empresa" optional hint="Uma frase simples que o responsável vê."
+        error={errors.plainLanguage}>
+        {(p) => (
+          <TextInput id={p.id} aria-describedby={p.describedBy} invalid={p.invalid} maxLength={PLAIN_LANGUAGE_MAX}
+            placeholder="Ex.: Um vírus pode bloquear o servidor e parar a produção durante dias."
+            value={form.plainLanguage} onChange={(e) => onChange({ plainLanguage: e.target.value })} />
+        )}
+      </Field>
+    </>
+  )
+}
+
+/** The scale's values as options; a value saved under an older, larger scale stays choosable as it is. */
+function scaleOptions(steps: RiskMatrixConfig['likelihood'], current: number | null): RadioOption<string>[] {
+  const options = steps.map((s) => ({ value: String(s.value), label: s.label, hint: s.description }))
+  if (current !== null && !steps.some((s) => s.value === current)) {
+    options.push({ value: String(current), label: `Valor ${current}`, hint: 'Valor de uma escala anterior. Pode mantê-lo ou escolher outro.' })
+  }
+  return options
+}
+
+export function AssessFields({ form, errors, onChange, matrix }: FieldsProps & { matrix: RiskMatrixConfig }) {
+  const nothingChosen = form.likelihood === null && form.impact === null
+  return (
+    <>
+      {nothingChosen && <p className="text-[0.8125rem] text-muted">Escolha um nível. Cada um tem uma explicação curta.</p>}
+      <RadioGroup name="likelihood" legend="Probabilidade" columns={matrix.likelihood.length <= 3 ? 3 : 1}
+        options={scaleOptions(matrix.likelihood, form.likelihood)} value={form.likelihood === null ? null : String(form.likelihood)}
+        onChange={(v) => onChange({ likelihood: Number(v) })} error={errors.likelihood} />
+      <RadioGroup name="impact" legend="Impacto" columns={matrix.impact.length <= 3 ? 3 : 1}
+        options={scaleOptions(matrix.impact, form.impact)} value={form.impact === null ? null : String(form.impact)}
+        onChange={(v) => onChange({ impact: Number(v) })} error={errors.impact} />
+      <LevelPreview form={form} matrix={matrix} />
+    </>
+  )
+}
+
+/**
+ * What the server will calculate, before saving: the same bands the server sent (`GET /risk-matrix`). Once saved,
+ * the page shows the level the server returns, never this.
+ */
+export function LevelPreview({ form, matrix }: { form: RiskForm; matrix: RiskMatrixConfig }) {
+  const { likelihood, impact } = form
+  const known = likelihood !== null && impact !== null
+  const level = known ? levelForScore(likelihood * impact, matrix.bands) : null
+  const label = (steps: RiskMatrixConfig['likelihood'], v: number) => steps.find((s) => s.value === v)?.label ?? String(v)
+  return (
+    <div className="flex items-center justify-between gap-4 rounded-[12px] border border-line-soft bg-paper-soft px-4 py-3.5" aria-live="polite">
+      <div className="min-w-0">
+        <p className="text-[0.8125rem] font-semibold text-ink-soft">Nível de risco · calculado pelo sistema</p>
+        <p className="mt-1 text-[0.9375rem] font-bold text-ink">
+          {known
+            ? `${label(matrix.likelihood, likelihood)} × ${label(matrix.impact, impact)} = ${level ? LEVEL_WORD[level] : 'sem nível'}`
+            : 'Escolha a probabilidade e o impacto.'}
+        </p>
+        {known && (
+          <p className="text-[0.8125rem] text-ink-soft">Regra: probabilidade × impacto = {likelihood} × {impact} = {likelihood * impact}</p>
+        )}
+      </div>
+      {level && <RiskBadge level={level} size="lg" />}
+    </div>
+  )
+}
+
+export function TreatFields({ form, errors, onChange, owners }: FieldsProps & { owners: { data?: RiskOwner[]; isPending: boolean; error: unknown } }) {
+  const options: SelectOption[] = [
+    { value: NONE, label: 'Sem responsável' },
+    ...(owners.data ?? []).map((o) => ({ value: o.id, label: o.name })),
+  ]
+  if (form.ownerId && owners.data && !options.some((o) => o.value === form.ownerId)) {
+    options.push({ value: form.ownerId, label: 'Pessoa que já não está na organização' })
+  }
+  const hint = owners.error
+    ? errorMessage(owners.error)
+    : owners.isPending
+      ? 'A carregar as pessoas da organização…'
+      : 'Pessoa da empresa que acompanha o risco.'
+  return (
+    <>
+      <RadioGroup<RiskTreatment> name="treatment" legend="Tratamento (ISO/IEC 27005, opcional)" columns={2}
+        options={TREATMENTS} value={form.treatment} onChange={(v) => onChange({ treatment: v })} error={errors.treatment} />
+      {form.treatment === 'accept' && (
+        <Field label="Justificação da aceitação" hint="Porque é que a empresa aceita este risco sem o tratar."
+          error={errors.acceptanceJustification}>
+          {(p) => (
+            <TextArea id={p.id} aria-describedby={p.describedBy} aria-required={p.required} invalid={p.invalid}
+              maxLength={ACCEPTANCE_JUSTIFICATION_MAX}
+              placeholder="Ex.: o custo de tratar é maior do que o impacto previsto; revemos na revisão trimestral."
+              value={form.acceptanceJustification} onChange={(e) => onChange({ acceptanceJustification: e.target.value })} />
+          )}
+        </Field>
+      )}
+      <Field label="Responsável pelo risco" optional hint={hint} error={errors.ownerId}>
+        {(p) => (
+          <Select id={p.id} describedBy={p.describedBy} invalid={p.invalid} options={options} disabled={owners.isPending && !owners.error}
+            value={form.ownerId ?? NONE} onChange={(v) => onChange({ ownerId: v === NONE ? null : v })} />
+        )}
+      </Field>
+    </>
+  )
+}

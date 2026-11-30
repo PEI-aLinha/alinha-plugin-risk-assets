@@ -20,6 +20,8 @@ data class RiskView(
     val level: String,
     val treatment: String?,
     val ownerId: UUID?,
+    val acceptanceJustification: String?,
+    val plainLanguage: String?,
     val createdAt: Instant,
     val updatedAt: Instant,
 )
@@ -42,6 +44,8 @@ internal fun RiskEntity.toView(matrix: RiskMatrix) = RiskView(
     level = matrix.levelOf(score).name.lowercase(),
     treatment = treatment?.name?.lowercase(),
     ownerId = ownerId,
+    acceptanceJustification = acceptanceJustification,
+    plainLanguage = plainLanguage,
     createdAt = createdAt,
     updatedAt = updatedAt,
 )

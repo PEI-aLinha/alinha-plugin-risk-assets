@@ -2,8 +2,10 @@ package pt.alinha.riskassets.internal.web
 
 import org.springframework.http.HttpStatus
 import org.springframework.http.ProblemDetail
+import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.orm.ObjectOptimisticLockingFailureException
+import org.springframework.web.ErrorResponseException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
@@ -11,8 +13,12 @@ import pt.alinha.riskassets.internal.InvalidRiskException
 import pt.alinha.riskassets.internal.RiskNotFoundException
 import pt.alinha.riskassets.internal.StaleRiskVersionException
 
-/** RFC 9457 Problem Details with `code` and `errors` (ADR 0003). `detail` is shown to the user, in Portuguese. */
-@RestControllerAdvice(basePackageClasses = [RiskController::class])
+/**
+ * RFC 9457 Problem Details with `code` and `errors` (ADR 0003). `detail` is shown to the user, in Portuguese.
+ * Scoped to [RiskController] only: [RiskAssetsProblems] handles the same Spring exceptions for the inventory, with
+ * other messages, and two advices on one controller would pick either.
+ */
+@RestControllerAdvice(assignableTypes = [RiskController::class])
 class RiskProblems {
 
     @ExceptionHandler
@@ -51,9 +57,19 @@ class RiskProblems {
         "O risco foi alterado entretanto. Recarregue a página e volte a fazer as alterações.",
     )
 
+    /** The core's refusals (`IDENTITY_UNAVAILABLE` while reading the members), with their status and `Retry-After`. */
+    @ExceptionHandler
+    fun core(e: ErrorResponseException): ResponseEntity<ProblemDetail> {
+        val body = e.body
+        if (body.properties?.get("code") == "IDENTITY_UNAVAILABLE") body.detail = IDENTITY_UNAVAILABLE
+        return ResponseEntity.status(e.statusCode).headers(e.headers).body(body)
+    }
+
     private fun problem(status: HttpStatus, code: String, detail: String) =
         ProblemDetail.forStatusAndDetail(status, detail).apply { setProperty("code", code) }
 }
 
 private const val INVALID_VALUE = "Este valor não é válido."
+private const val IDENTITY_UNAVAILABLE =
+    "Não foi possível obter as pessoas da organização agora. Tente novamente dentro de alguns minutos."
 private const val UNREADABLE_BODY = "Não foi possível ler os dados enviados. Recarregue a página e tente de novo."

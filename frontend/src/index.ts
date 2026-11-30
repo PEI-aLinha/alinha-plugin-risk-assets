@@ -1,6 +1,7 @@
 import { definePlugin } from '@alinha/plugin-sdk'
-import { Boxes } from 'lucide-react'
+import { Boxes, ShieldAlert } from 'lucide-react'
 import { RiskAssetsPage } from './pages/RiskAssetsPage'
+import { RisksPage } from './risks/RisksPage'
 
 /**
  * The plugin's frontend entry point. The shell reads this object and mounts
@@ -9,16 +10,25 @@ import { RiskAssetsPage } from './pages/RiskAssetsPage'
  *   area 'consultant' → /portfolio/:org/<path>
  * User-visible text (title, label) is in European Portuguese, plain language
  * (UI requirement in the technical report). Paths are in English.
+ *
+ * The risk register needs `risk:read`: the consultant edits it, the Designated Officer reads it, and an analyst
+ * sees neither the menu entry nor the page (least privilege, docs/rbac.md).
  */
+const risks = { path: 'risks', handle: { title: 'Riscos', resource: 'risk' }, Component: RisksPage }
+
 export default definePlugin({
   id: 'risk-assets',
   name: 'Risk & Assets',
   routes: {
     client: [
       { path: 'assets', handle: { title: 'Ativos' }, Component: RiskAssetsPage },
+      risks,
     ],
+    consultant: [risks],
   },
   nav: [
     { label: 'Ativos', path: 'assets', area: 'client', icon: Boxes, order: 50 },
+    { label: 'Riscos', path: 'risks', area: 'client', icon: ShieldAlert, resource: 'risk', order: 55 },
+    { label: 'Riscos', path: 'risks', area: 'consultant', icon: ShieldAlert, resource: 'risk', order: 55 },
   ],
 })

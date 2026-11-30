@@ -15,8 +15,11 @@ import pt.alinha.riskassets.internal.ServiceNameTakenException
 import pt.alinha.riskassets.internal.StaleVersionException
 import tools.jackson.core.JacksonException
 
-/** RFC 9457 Problem Details with `code` and `errors` (ADR 0003). `detail` is shown to the user, in Portuguese. */
-@RestControllerAdvice(basePackageClasses = [CriticalServiceController::class])
+/**
+ * RFC 9457 Problem Details with `code` and `errors` (ADR 0003). `detail` is shown to the user, in Portuguese.
+ * Scoped to the inventory's controllers: the risk register has its own messages ([RiskProblems]).
+ */
+@RestControllerAdvice(assignableTypes = [CriticalServiceController::class, AssetController::class])
 class RiskAssetsProblems {
 
     @ExceptionHandler

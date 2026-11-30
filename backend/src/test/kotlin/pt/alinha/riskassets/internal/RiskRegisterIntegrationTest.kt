@@ -37,10 +37,14 @@ private fun riskBody(
     impact: Any = 3,
     treatment: String? = null,
     version: Long? = null,
+    justification: String? = if (treatment == "accept") "O custo de tratar é maior do que o impacto previsto" else null,
+    plainLanguage: String? = null,
 ) = """
     {${version?.let { "\"version\": $it," } ?: ""}
      "threat": "$threat", "vulnerability": "Cópias de segurança no mesmo servidor",
-     "likelihood": $likelihood, "impact": $impact, "treatment": ${treatment?.let { "\"$it\"" } ?: "null"}}
+     "likelihood": $likelihood, "impact": $impact, "treatment": ${treatment?.let { "\"$it\"" } ?: "null"},
+     "acceptanceJustification": ${justification?.let { "\"$it\"" } ?: "null"},
+     "plainLanguage": ${plainLanguage?.let { "\"$it\"" } ?: "null"}}
 """.trimIndent()
 
 @SpringBootTest(classes = [RiskAssetsTestApplication::class])
@@ -225,6 +229,28 @@ class RiskRegisterIntegrationTest {
 
         assertThat(failure).isInstanceOf(ObjectOptimisticLockingFailureException::class.java)
         read("$RISKS/$id").andExpect { jsonPath("$.threat") { value("Outro pedido") } }
+    }
+
+    @Test
+    fun `accepting a risk records why, and the Designated Officer reads it in plain words`() {
+        val id = registeredId(riskBody(treatment = "accept", plainLanguage = "Um vírus pode parar a produção."))
+
+        read("$RISKS/$id").andExpect {
+            jsonPath("$.acceptanceJustification") { value("O custo de tratar é maior do que o impacto previsto") }
+            jsonPath("$.plainLanguage") { value("Um vírus pode parar a produção.") }
+        }
+        update(id, riskBody(treatment = "accept", justification = null, version = 0)).andExpect {
+            status { isUnprocessableContent() }
+            jsonPath("$.errors[0].field") { value("acceptanceJustification") }
+        }
+        // Another treatment drops the justification; the audit names the fields, never their text.
+        update(id, riskBody(treatment = "mitigate", version = 0)).andExpect {
+            status { isOk() }
+            jsonPath("$.acceptanceJustification") { value(null) }
+            jsonPath("$.plainLanguage") { value(null) }
+        }
+        val details = audit("risk.updated").single()["details"] as String
+        assertThat(details).contains("acceptanceJustification", "plainLanguage").doesNotContain("custo", "vírus")
     }
 
     @Test
