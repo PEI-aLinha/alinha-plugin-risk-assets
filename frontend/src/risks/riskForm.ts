@@ -102,7 +102,11 @@ export function firstStepWithError(errors: RiskErrors): number | null {
   return index === -1 ? null : index
 }
 
-const sameIds = (a: string[], b: string[]) => a.length === b.length && [...a].sort().every((id, i) => id === [...b].sort()[i])
+/** Same set of ids, in any order (ids are unique). */
+const sameIds = (a: string[], b: string[]) => {
+  const inB = new Set(b)
+  return a.length === b.length && a.every((id) => inB.has(id))
+}
 
 export const isSameForm = (a: RiskForm, b: RiskForm) =>
   (Object.keys(a) as RiskField[]).every((k) =>
