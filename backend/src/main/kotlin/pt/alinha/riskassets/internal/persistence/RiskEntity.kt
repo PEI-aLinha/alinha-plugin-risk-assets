@@ -11,11 +11,15 @@ import jakarta.persistence.Id
 import jakarta.persistence.JoinColumn
 import jakarta.persistence.Table
 import jakarta.persistence.Version
+import org.hibernate.annotations.BatchSize
 import pt.alinha.core.tenant.TenantOwnedEntity
 import pt.alinha.riskassets.internal.domain.RiskData
 import pt.alinha.riskassets.internal.domain.RiskTreatment
 import java.time.Instant
 import java.util.UUID
+
+/** Risks whose linked actions are loaded in one select when a page of risks is read (no select per risk). */
+private const val LINKS_BATCH = 50
 
 @Entity
 @Table(schema = "riskassets", name = "risk")
@@ -62,6 +66,7 @@ class RiskEntity(
 
     /** Roadmap actions linked to the mitigation. Rows go with the risk, so the tenant filter of the risk covers them. */
     @ElementCollection(fetch = FetchType.EAGER)
+    @BatchSize(size = LINKS_BATCH)
     @CollectionTable(schema = "riskassets", name = "risk_action", joinColumns = [JoinColumn(name = "risk_id")])
     protected var actionLinks: MutableSet<RiskActionLink> = mutableSetOf()
 
