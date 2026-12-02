@@ -30,7 +30,7 @@ export function RiskEditDrawer({ risk, matrix, onClose }: { risk: Risk; matrix: 
 
   const save = (e: FormEvent) => {
     e.preventDefault()
-    const own = validate(form)
+    const own = validate(form, undefined, initial)
     if (Object.keys(own).length > 0) {
       state.fail(own)
       return

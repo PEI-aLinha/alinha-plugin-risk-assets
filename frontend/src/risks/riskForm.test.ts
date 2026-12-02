@@ -61,4 +61,19 @@ describe('riskForm', () => {
     expect(isSameForm(saved, formOf(RISKS[0]))).toBe(true)
     expect(isSameForm(saved, { ...saved, threat: 'Outro' })).toBe(false)
   })
+
+  it('asks for 5 characters of threat and 10 of justification, as in the prototype', () => {
+    const form = { ...emptyForm(), threat: 'Fogo', likelihood: 1, impact: 1, treatment: 'accept' as const, acceptanceJustification: 'Caro dema' }
+    expect(validate(form)).toEqual({
+      threat: 'Descreva a ameaça com pelo menos 5 caracteres.',
+      acceptanceJustification: 'Explique com pelo menos 10 caracteres porque é que a empresa aceita este risco.',
+    })
+    expect(validate(form, undefined, form)).toEqual({})
+  })
+
+  it('keeps a risk mitigated before links were required valid without links', () => {
+    const legacy = { ...emptyForm(), threat: 'Ransomware', likelihood: 1, impact: 1, treatment: 'mitigate' as const }
+    expect(validate(legacy, undefined, legacy)).toEqual({})
+    expect(validate(legacy, undefined, { ...legacy, actionIds: ['a'] })).toHaveProperty('actionIds')
+  })
 })

@@ -20,6 +20,9 @@ export type RiskField = keyof RiskForm
 export type RiskErrors = Partial<Record<RiskField, string>>
 
 /** Same limits and messages as the server (`RiskValidator`), so the form says it before the request. */
+/** Minimums as in the prototype; a text saved before them stays valid while unchanged (same as the server). */
+export const THREAT_MIN = 5
+export const ACCEPTANCE_JUSTIFICATION_MIN = 10
 export const THREAT_MAX = 200
 export const VULNERABILITY_MAX = 500
 export const ACCEPTANCE_JUSTIFICATION_MAX = 1000
@@ -50,13 +53,22 @@ export const formOf = (risk: Risk): RiskForm => ({
   actionIds: [...(risk.actionIds ?? [])],
 })
 
-/** Errors of [fields] (all by default). The server checks the same and more (scale values, membership). */
-export function validate(form: RiskForm, fields: readonly RiskField[] = STEPS.flatMap((s) => s.fields)): RiskErrors {
+/**
+ * Errors of [fields] (all by default). The server checks the same and more (scale values, membership). [saved] is
+ * the risk as stored, when editing: what it already had before a rule existed stays valid while unchanged.
+ */
+export function validate(
+  form: RiskForm,
+  fields: readonly RiskField[] = STEPS.flatMap((s) => s.fields),
+  saved?: RiskForm,
+): RiskErrors {
   const errors: RiskErrors = {}
   const threat = form.threat.trim()
   if (fields.includes('threat')) {
     if (!threat) errors.threat = 'Descreva o que pode acontecer.'
-    else if (threat.length > THREAT_MAX) errors.threat = `Use no máximo ${THREAT_MAX} caracteres.`
+    else if (threat.length < THREAT_MIN && threat !== saved?.threat.trim()) {
+      errors.threat = `Descreva a ameaça com pelo menos ${THREAT_MIN} caracteres.`
+    } else if (threat.length > THREAT_MAX) errors.threat = `Use no máximo ${THREAT_MAX} caracteres.`
   }
   if (fields.includes('vulnerability') && form.vulnerability.trim().length > VULNERABILITY_MAX) {
     errors.vulnerability = `Use no máximo ${VULNERABILITY_MAX} caracteres.`
@@ -67,11 +79,16 @@ export function validate(form: RiskForm, fields: readonly RiskField[] = STEPS.fl
   if (fields.includes('acceptanceJustification') && form.treatment === 'accept') {
     const justification = form.acceptanceJustification.trim()
     if (!justification) errors.acceptanceJustification = 'Explique porque é que a empresa aceita este risco.'
-    else if (justification.length > ACCEPTANCE_JUSTIFICATION_MAX) {
+    else if (justification.length < ACCEPTANCE_JUSTIFICATION_MIN && justification !== saved?.acceptanceJustification.trim()) {
+      errors.acceptanceJustification =
+        `Explique com pelo menos ${ACCEPTANCE_JUSTIFICATION_MIN} caracteres porque é que a empresa aceita este risco.`
+    } else if (justification.length > ACCEPTANCE_JUSTIFICATION_MAX) {
       errors.acceptanceJustification = `Use no máximo ${ACCEPTANCE_JUSTIFICATION_MAX} caracteres.`
     }
   }
-  if (fields.includes('actionIds') && form.treatment === 'mitigate' && form.actionIds.length === 0) {
+  // A risk mitigated before links were required keeps its treatment without links (alinha#239).
+  const unlinkedLegacy = saved?.treatment === 'mitigate' && saved.actionIds.length === 0
+  if (fields.includes('actionIds') && form.treatment === 'mitigate' && form.actionIds.length === 0 && !unlinkedLegacy) {
     errors.actionIds = 'Para mitigar, ligue pelo menos uma ação do roadmap (ou proponha uma nova).'
   }
   if (fields.includes('likelihood') && form.likelihood === null) errors.likelihood = 'Escolha a probabilidade.'
