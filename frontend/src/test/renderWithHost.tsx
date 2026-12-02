@@ -7,7 +7,8 @@ import { ApiError, PluginHostContext, type PluginHost } from '@alinha/plugin-sdk
 import { ToastProvider } from '@alinha/ui'
 
 /** Roles as the shell's `can` sees them (RiskAssetsPlugin.rolePermissions). */
-export const CONSULTANT = (resource: string, action = 'read') => resource === 'risk' || (resource === 'asset' && action === 'read')
+export const CONSULTANT = (resource: string, action = 'read') =>
+  resource === 'risk' || ((resource === 'asset' || resource === 'critical-service') && action === 'read')
 export const RESPONSIBLE = (resource: string, action = 'read') => resource !== 'risk' || action === 'read'
 
 type Route = (path: string, init?: RequestInit) => unknown
