@@ -7,6 +7,7 @@ import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import pt.alinha.core.access.Permissions
 import pt.alinha.core.audit.AuditTrail
 import pt.alinha.core.compliance.RoadmapActions
 import pt.alinha.core.tenant.CorrelationContext
@@ -41,6 +42,7 @@ class RiskService(
     private val correlation: CorrelationContext,
     /** The assessment plugin's roadmap, through the core; absent when no plugin implements it (then nothing links). */
     private val roadmap: ObjectProvider<RoadmapActions>,
+    private val permissions: Permissions,
 ) {
     fun matrix(): RiskMatrixView = matrix.toView()
 
@@ -133,10 +135,13 @@ class RiskService(
 
     /**
      * Creates the actions proposed in the risk form at the end of the roadmap, in this transaction: they exist only if
-     * the risk is saved (alinha#239). Called after every check, so a refused risk proposes nothing.
+     * the risk is saved (alinha#239). Called after every check, so a refused risk proposes nothing. Writing to the
+     * roadmap needs `roadmap:edit` as well as the endpoint's `risk:edit` (403 otherwise), as on the roadmap's own
+     * endpoint, so `risk:edit` alone never adds roadmap actions.
      */
     private fun proposeActions(titles: List<String>): Set<RiskActionLink> {
         if (titles.isEmpty()) return emptySet()
+        permissions.require("roadmap", "edit")
         val roadmapActions = roadmap.getIfAvailable() ?: throw noRoadmap()
         return titles.mapTo(mutableSetOf()) { title ->
             val ref = roadmapActions.addProposed(title) ?: throw noRoadmap()
