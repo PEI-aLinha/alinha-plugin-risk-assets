@@ -31,8 +31,8 @@ export function RisksPage() {
   const assets = useAllAssets()
   const owners = useRiskOwners()
   const roadmap = useRoadmap()
-  /** The risk just saved, for the "moved up the roadmap" message. */
-  const [saved, setSaved] = useState<Risk | null>(null)
+  /** The risk just saved and each action's rank before the save, for the "moved up the roadmap" message. */
+  const [saved, setSaved] = useState<{ risk: Risk; ranksBefore: Record<string, number> } | null>(null)
 
   const update = (change: (p: URLSearchParams) => void) =>
     setParams((current) => {
@@ -43,7 +43,8 @@ export function RisksPage() {
   const openRisk = (risk: Risk) => update((p) => p.set('risk', risk.id))
   const closeDrawer = () => update((p) => ['risk', 'new', 'asset'].forEach((k) => p.delete(k)))
   const closeAfterSave = (risk?: Risk) => {
-    if (risk) setSaved(risk)
+    // The roadmap query still holds the ranks from before the save: its refetch has only just been asked for.
+    if (risk) setSaved({ risk, ranksBefore: Object.fromEntries((roadmap.data?.actions ?? []).map((a) => [a.id, a.rank])) })
     closeDrawer()
   }
   const selected = cellOf(params)
@@ -121,7 +122,10 @@ export function RisksPage() {
         </EmptyState>
       ) : (
         <div className="flex flex-col gap-6">
-          {canEdit && saved && <RoadmapRaised key={`${saved.id}-${saved.version}`} risk={saved} onDismiss={() => setSaved(null)} />}
+          {canEdit && saved && (
+            <RoadmapRaised key={`${saved.risk.id}-${saved.risk.version}`} risk={saved.risk} ranksBefore={saved.ranksBefore}
+              onDismiss={() => setSaved(null)} />
+          )}
           {canEdit && <NextAction risks={all} onOpen={openRisk} />}
           <SeverestRisk risks={all} assetName={names.asset(all[0])} onOpen={openRisk} forClient={!canEdit} />
           {canEdit ? <>{heatMap}{table}</> : <>{table}{heatMap}</>}

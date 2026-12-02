@@ -144,8 +144,26 @@ describe('RisksPage', () => {
     expect(within(table).getAllByRole('row').slice(1).at(-1)).toHaveTextContent('Ransomware no servidor de produção')
   })
 
-  it('says the linked actions moved up the roadmap after saving a high risk, with before and after', async () => {
+  it('says nothing about the roadmap when a save moved no action', async () => {
     const api = fakeApi(routes({ '/assessment/roadmap': ROADMAP, 'PUT /risk-assets/risks/r1': { ...RISKS[0], version: 4 } }))
+    renderWithHost(<RisksPage />, { url: '/portfolio/acme/risks?risk=r1', host: { api } })
+    const dialog = await screen.findByRole('dialog', { name: 'Ransomware no servidor de produção' })
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /^Fragilidade/ }), { target: { value: 'Sem cópias fora do servidor' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar alterações' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ransomware no servidor de produção' })).not.toBeInTheDocument(),
+      { timeout: SAVE_WAIT_MS })
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(api.mock.calls.length))
+    expect(screen.queryByText(/subiram no roadmap/)).not.toBeInTheDocument()
+  })
+
+  it('says the linked actions moved up the roadmap after saving a high risk, with before and after', async () => {
+    // Before the save the backups action is 3rd; the save raises it to 2nd.
+    const lower = { ...ROADMAP, actions: ROADMAP.actions.map((a) => (a.rank === 2 ? { ...a, rank: 3 } : a.rank === 3 ? { ...a, rank: 2 } : a)) }
+    let savedOnce = false
+    const api = fakeApi(routes({
+      '/assessment/roadmap': () => (savedOnce ? ROADMAP : lower),
+      'PUT /risk-assets/risks/r1': () => { savedOnce = true; return { ...RISKS[0], version: 4 } },
+    }))
     renderWithHost(<RisksPage />, { url: '/portfolio/acme/risks?risk=r1', host: { api } })
     const dialog = await screen.findByRole('dialog', { name: 'Ransomware no servidor de produção' })
     fireEvent.change(within(dialog).getByRole('textbox', { name: /^Fragilidade/ }), { target: { value: 'Sem cópias fora do servidor' } })
@@ -158,7 +176,8 @@ describe('RisksPage', () => {
       {}, { timeout: SAVE_WAIT_MS })
     fireEvent.click(await within(status.closest('[role="status"]') as HTMLElement).findByRole('button', { name: 'Ver antes e depois' }))
     const before = await screen.findByRole('dialog', { name: 'Antes e depois no roadmap' })
-    expect(within(before).getByLabelText('Subiu 1 posições: era a 2.ª, agora é a 1.ª')).toBeInTheDocument()
+    expect(within(before).getByLabelText('Subiu 1 posições: era a 3.ª, agora é a 2.ª')).toBeInTheDocument()
+    expect(within(before).getAllByRole('listitem')).toHaveLength(1)
   })
 
   it('shows no next action when every high risk has a treatment', async () => {
