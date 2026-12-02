@@ -9,6 +9,10 @@ import java.util.UUID
  * Every method reads the current tenant's register ([pt.alinha.core.tenant.TenantContext]; use `runAs` outside a
  * request), so no caller can read another organization's risks (RNF03). Levels come from the configured risk matrix
  * (ISO/IEC 27005, deterministic, never an LLM).
+ *
+ * It is not held back until the roadmap is validated (alinha#240): its reader, the roadmap ranking, is shown only to
+ * the consultant while drafting. A caller that shows any of it to the client must check
+ * [pt.alinha.core.compliance.RoadmapActions.isValidated] first.
  */
 interface RiskAssetsApi {
 
