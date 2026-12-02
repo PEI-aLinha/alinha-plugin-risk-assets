@@ -38,6 +38,7 @@ import pt.alinha.core.tenant.internal.TenantWebConfig
 import pt.alinha.riskassets.RiskAssetsPlugin
 import pt.alinha.riskassets.internal.web.AssetController
 import pt.alinha.riskassets.internal.web.CriticalServiceController
+import pt.alinha.riskassets.internal.web.InventoryExportController
 import pt.alinha.riskassets.internal.web.RiskAssetsProblems
 import pt.alinha.riskassets.internal.web.RiskController
 import pt.alinha.riskassets.internal.web.RiskProblems
@@ -61,6 +62,7 @@ import pt.alinha.riskassets.internal.web.RiskProblems
     RiskAssetsPlugin::class,
     CriticalServiceCatalog::class, CriticalServiceController::class, RiskAssetsProblems::class,
     AssetInventory::class, AssetController::class,
+    InventoryExport::class, InventoryExportController::class,
     RiskService::class, RiskController::class, RiskProblems::class, RiskOwners::class,
 )
 class RiskAssetsTestApplication {
