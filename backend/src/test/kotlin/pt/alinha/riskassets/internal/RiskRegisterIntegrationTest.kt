@@ -159,6 +159,12 @@ class RiskRegisterIntegrationTest {
         }
         read("$RISKS/$id").andExpect { status { isConflict() } }
         read(RISKS, role = "consultant").andExpect { status { isOk() } }
+        read("$RISKS/$id", role = "consultant").andExpect { status { isOk() } }
+
+        roadmap.validate(tenant)
+
+        read(RISKS).andExpect { status { isOk() } }
+        read("$RISKS/$id").andExpect { status { isOk() } }
     }
 
     @Test

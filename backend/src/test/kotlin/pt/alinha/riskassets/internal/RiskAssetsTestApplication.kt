@@ -170,6 +170,11 @@ class FakeRoadmap(private val tenants: TenantContext) : RoadmapActions {
         notValidated += TenantId(tenant)
     }
 
+    /** The consultant validates [tenant]'s roadmap. */
+    fun validate(tenant: UUID) {
+        notValidated -= TenantId(tenant)
+    }
+
     override fun isValidated(): Boolean = tenants.current() !in notValidated
 
     /** [tenant] has no roadmap yet: proposals are refused. */
