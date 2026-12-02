@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '@alinha/plugin-sdk'
 import { RisksPage } from './RisksPage'
 import { ASSETS, MATRIX, MATRIX_5X5, OWNERS, RISKS, ROADMAP, page, risk } from '../test/fixtures'
-import { RESPONSIBLE, fakeApi, renderWithHost } from '../test/renderWithHost'
+import { RESPONSIBLE, fakeApi, renderWithHost, SAVE_WAIT_MS } from '../test/renderWithHost'
 
 /** A Designated Officer once the roadmap is validated (assessment#8): reads it too. */
 const VALIDATED = (resource: string, action = 'read') => (resource === 'roadmap' && action === 'read') || RESPONSIBLE(resource, action)
@@ -21,9 +21,6 @@ const routes = (over: Record<string, unknown> = {}) => ({
 
 /** Rows of the register (not of the heat map), without the header row. */
 const rows = () => within(screen.getByRole('table', { name: /Riscos registados/ })).getAllByRole('row').slice(1)
-
-/** How long a test waits for a save to answer and the drawer to close (CI runners can be slow). */
-const SAVE_WAIT_MS = 5000
 
 describe('RisksPage', () => {
   it('lists the risks in the API order, with the level the server sent', async () => {

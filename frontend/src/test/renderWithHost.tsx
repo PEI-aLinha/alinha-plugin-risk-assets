@@ -13,6 +13,9 @@ export const CONSULTANT = (resource: string, action = 'read') =>
 export const RESPONSIBLE = (resource: string, action = 'read') =>
   resource !== 'roadmap' && (resource !== 'risk' || action === 'read')
 
+/** How long a test waits for a save to answer and the drawer to close (CI runners can be slow). */
+export const SAVE_WAIT_MS = 5000
+
 type Route = (path: string, init?: RequestInit) => unknown
 
 /**
