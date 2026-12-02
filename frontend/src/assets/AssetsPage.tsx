@@ -1,11 +1,14 @@
-import { useSearchParams } from 'react-router'
-import { Layers, Plus } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router'
+import { CirclePlus, Layers, Plus } from 'lucide-react'
 import { useHost } from '@alinha/plugin-sdk'
 import {
-  Avatar, Button, CriticalityBadge, DataTable, EmptyState, ErrorState, Note, PageHeader, SkeletonRows, initialsOf,
-  type ColumnDef,
+  Avatar, Button, CriticalityBadge, DataTable, EmptyState, ErrorState, Note, PageHeader, RiskBadge, SkeletonRows,
+  initialsOf, type ColumnDef,
 } from '@alinha/ui'
+import { useAllRisks } from '../risks/queries'
+import type { Risk } from '../risks/types'
 import { AssetDrawer } from './AssetDrawer'
+import { registerRiskPath } from './AssetRisks'
 import { AssetFilters } from './AssetFilters'
 import { FILTER_KEYS, applyFilters, readFilters, serviceNames, type AssetFilterState } from './filterState'
 import { useAllAssets, useAllServices } from './queries'
@@ -25,14 +28,54 @@ function Person({ name }: { name: string }) {
   )
 }
 
-function columns(services: CriticalService[]): ColumnDef<Asset>[] {
-  return [
+const LEVEL_ORDER = { low: 1, medium: 2, high: 3 } as const
+
+/** The highest level among [assetId]'s risks, and how many there are. */
+function topRisk(risks: Risk[], assetId: string): { level: Risk['level'] | null; count: number } {
+  const mine = risks.filter((r) => r.assetId === assetId)
+  const level = mine.reduce<Risk['level'] | null>((top, r) => (!top || LEVEL_ORDER[r.level] > LEVEL_ORDER[top] ? r.level : top), null)
+  return { level, count: mine.length }
+}
+
+interface ColumnOptions {
+  /** The register, when the reader has `risk:read`: adds the "Risco" column. */
+  risks?: Risk[]
+  /** The consultant's "Registar risco" link per row. */
+  riskLink?: (asset: Asset) => string
+}
+
+function columns(services: CriticalService[], { risks, riskLink }: ColumnOptions = {}): ColumnDef<Asset>[] {
+  const cols: ColumnDef<Asset>[] = [
     { id: 'name', accessorFn: (a) => a.name, header: 'Ativo', cell: ({ row }) => <span className="font-bold">{row.original.name}</span>, meta: { width: 260 } },
     { id: 'type', accessorFn: (a) => ASSET_TYPE_LABEL[a.type], header: 'Tipo', cell: (c) => <span className="text-ink-soft">{c.getValue() as string}</span>, meta: { width: 170 } },
     { id: 'service', accessorFn: (a) => serviceNames(a, services), header: 'Serviço crítico', cell: (c) => <span className="text-ink-soft">{c.getValue() as string}</span>, meta: { width: 220 } },
     { id: 'owner', accessorFn: (a) => a.owner, header: 'Responsável', cell: ({ row }) => <Person name={row.original.owner} />, meta: { width: 200 } },
     { id: 'criticality', accessorFn: (a) => ['low', 'medium', 'high'].indexOf(a.criticality), header: 'Criticidade', cell: ({ row }) => <CriticalityBadge level={row.original.criticality} />, meta: { width: 120 } },
   ]
+  if (risks) {
+    cols.push({
+      id: 'risk', header: 'Risco', meta: { width: 130 },
+      accessorFn: (a) => { const t = topRisk(risks, a.id); return t.level ? LEVEL_ORDER[t.level] : 0 },
+      cell: ({ row }) => {
+        const { level, count } = topRisk(risks, row.original.id)
+        return level
+          ? <span className="inline-flex items-center gap-2"><RiskBadge level={level} /><span className="text-xs text-muted">{count}</span></span>
+          : <span className="text-sm text-muted">Sem riscos</span>
+      },
+    })
+  }
+  if (riskLink) {
+    cols.push({
+      id: 'action', header: 'Ação', enableSorting: false, meta: { align: 'right' },
+      cell: ({ row }) => (
+        <Link to={riskLink(row.original)} onClick={(e) => e.stopPropagation()} aria-label={`Registar risco sobre ${row.original.name}`}
+          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[9px] px-2.5 py-1.5 text-sm font-bold text-brand hover:bg-brand-soft">
+          <CirclePlus className="size-4" aria-hidden />Registar risco
+        </Link>
+      ),
+    })
+  }
+  return cols
 }
 
 function AssetCard({ asset, services }: { asset: Asset; services: CriticalService[] }) {
@@ -56,11 +99,13 @@ function AssetCard({ asset, services }: { asset: Asset; services: CriticalServic
  * filters `q`, `type`, `service`, `criticality`.
  */
 function AssetsPage({ area }: { area: Area }) {
-  const { can } = useHost()
+  const { can, organization } = useHost()
   const consultant = area === 'consultant'
   const [params, setParams] = useSearchParams()
   const assets = useAllAssets()
   const services = useAllServices(can('critical-service'))
+  const seeRisks = can('risk')
+  const risks = useAllRisks(seeRisks)
   const filters = readFilters(params)
 
   const update: Update = (next) =>
@@ -134,7 +179,10 @@ function AssetsPage({ area }: { area: Area }) {
         <DataTable
           caption="Ativos da organização"
           data={visible}
-          columns={columns(allServices)}
+          columns={columns(allServices, {
+            risks: seeRisks ? risks.data ?? [] : undefined,
+            riskLink: consultant && can('risk', 'edit') ? (a) => registerRiskPath(organization?.slug ?? '', a.id) : undefined,
+          })}
           getRowId={(a) => a.id}
           onRowClick={(a) => update({ asset: a.id })}
           rowLabel={(a) => `Abrir ${a.name}`}
@@ -151,11 +199,12 @@ function AssetsPage({ area }: { area: Area }) {
       </div>
 
       {canCreate && params.get('new') === '1' && (
-        <AssetDrawer key="new" asset={null} mode="new" services={allServices} onClose={() => update({ new: null })} />
+        <AssetDrawer key="new" asset={null} mode="new" services={allServices} area={area} onClose={() => update({ new: null })} />
       )}
       {/* Keyed by version: after a save elsewhere, the drawer opens on the data and version just read. */}
       {selected && (
         <AssetDrawer key={`${selected.id}-${selected.version}`} asset={selected} mode="view" services={allServices}
+          risks={seeRisks ? risks.data ?? [] : undefined} area={area}
           onClose={() => update({ asset: null })} />
       )}
     </>

@@ -4,11 +4,12 @@ import { allPages } from '../allPages'
 import { KEYS, type Risk, type RiskInput, type RiskMatrixConfig, type RiskOwner, type RiskUpdate } from './types'
 
 /** The register, highest score first (the server's order; the UI never sorts or computes levels again). */
-export function useAllRisks() {
+export function useAllRisks(enabled = true) {
   const { api } = useHost()
   return useQuery<Risk[]>({
     queryKey: [...KEYS.risks, 'all'],
     queryFn: ({ signal }) => allPages<Risk>(api, '/risk-assets/risks', signal),
+    enabled,
   })
 }
 

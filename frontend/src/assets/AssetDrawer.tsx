@@ -2,6 +2,9 @@ import { useState } from 'react'
 import { ApiError, errorMessage, fieldErrors, useHost } from '@alinha/plugin-sdk'
 import { Button, CriticalityBadge, Drawer, Modal, Note, Tabs, useToast, type TabDef } from '@alinha/ui'
 import { DiscardDialog } from '../risks/DiscardDialog'
+import type { Risk } from '../risks/types'
+import { AssetHistory } from './AssetHistory'
+import { AssetRisks } from './AssetRisks'
 import { AssetFields, FormShell } from './AssetForm'
 import {
   emptyValues, isAssetField, toInput, toUpdate, validateAsset, valuesFromAsset, type AssetErrors, type AssetFormValues,
@@ -15,6 +18,9 @@ interface Props {
   asset: Asset | null
   mode: 'new' | 'view'
   services: CriticalService[]
+  /** The register's risks; undefined without `risk:read`, and then there is no Riscos tab. */
+  risks?: Risk[]
+  area: 'client' | 'consultant'
   onClose: () => void
 }
 
@@ -37,8 +43,8 @@ function serverErrors(error: unknown): { fields: AssetErrors; general: string | 
  * One asset: add it (`mode` new) or see, edit and remove it (prototype `AssetDrawer`). Who cannot edit sees the
  * details read-only. Removing asks first: there is no restore, so no "Anular".
  */
-export function AssetDrawer({ asset, mode, services, onClose }: Props) {
-  const { can } = useHost()
+export function AssetDrawer({ asset, mode, services, risks, area, onClose }: Props) {
+  const { can, organization } = useHost()
   const toast = useToast()
   const save = useSaveAsset()
   const remove = useDeleteAsset()
@@ -126,6 +132,13 @@ export function AssetDrawer({ asset, mode, services, onClose }: Props) {
   if (!asset) return null
 
   const tabs: TabDef[] = [{ value: 'detail', label: 'Detalhe', content: editable ? form : <ReadOnlyDetail asset={asset} services={services} /> }]
+  if (risks) {
+    tabs.push({
+      value: 'risks', label: 'Riscos', count: risks.filter((r) => r.assetId === asset.id).length,
+      content: <AssetRisks assetId={asset.id} risks={risks} area={area} orgSlug={organization?.slug ?? ''} canRegister={can('risk', 'edit')} />,
+    })
+  }
+  if (can('audit')) tabs.push({ value: 'history', label: 'Histórico', content: <AssetHistory assetId={asset.id} /> })
 
   return (
     <>
