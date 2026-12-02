@@ -24,7 +24,10 @@ interface RiskAssetsApi {
      */
     fun levelsByControl(): Map<String, RiskLevel>
 
-    /** Asset id -> the highest level among the risks registered on that asset. */
+    /**
+     * Asset id -> the highest level among all the risks registered on that asset, whatever their treatment: it says how
+     * exposed the asset is, unlike [risksByAction] and [levelsByControl], which count only risks being mitigated.
+     */
     fun levelsByAsset(): Map<UUID, RiskLevel>
 }
 
