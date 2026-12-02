@@ -5,6 +5,7 @@ import {
   Avatar, Button, CriticalityBadge, DataTable, EmptyState, ErrorState, Note, PageHeader, SkeletonRows, initialsOf,
   type ColumnDef,
 } from '@alinha/ui'
+import { AssetDrawer } from './AssetDrawer'
 import { AssetFilters } from './AssetFilters'
 import { FILTER_KEYS, applyFilters, readFilters, serviceNames, type AssetFilterState } from './filterState'
 import { useAllAssets, useAllServices } from './queries'
@@ -95,6 +96,8 @@ function AssetsPage({ area }: { area: Area }) {
   }
 
   const all = assets.data
+  // An unknown id (removed, or another organization's) opens nothing.
+  const selected = all.find((a) => a.id === params.get('asset')) ?? null
   return (
     <>
       {header}
@@ -146,6 +149,15 @@ function AssetsPage({ area }: { area: Area }) {
             : <p className="px-5 py-8 text-center text-sm text-ink-soft">Nenhum ativo corresponde aos filtros.</p>}
         />
       </div>
+
+      {canCreate && params.get('new') === '1' && (
+        <AssetDrawer key="new" asset={null} mode="new" services={allServices} onClose={() => update({ new: null })} />
+      )}
+      {/* Keyed by version: after a save elsewhere, the drawer opens on the data and version just read. */}
+      {selected && (
+        <AssetDrawer key={`${selected.id}-${selected.version}`} asset={selected} mode="view" services={allServices}
+          onClose={() => update({ asset: null })} />
+      )}
     </>
   )
 }
