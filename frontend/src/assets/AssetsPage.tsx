@@ -9,6 +9,7 @@ import { useAllRisks } from '../risks/queries'
 import type { Risk } from '../risks/types'
 import { AssetDrawer } from './AssetDrawer'
 import { registerRiskPath } from './AssetRisks'
+import { ServicesDrawer } from './ServicesDrawer'
 import { AssetFilters } from './AssetFilters'
 import { FILTER_KEYS, applyFilters, readFilters, serviceNames, type AssetFilterState } from './filterState'
 import { useAllAssets, useAllServices } from './queries'
@@ -198,6 +199,9 @@ function AssetsPage({ area }: { area: Area }) {
         />
       </div>
 
+      {params.get('services') === '1' && can('critical-service') && (
+        <ServicesDrawer services={allServices} assets={all} onClose={() => update({ services: null })} />
+      )}
       {canCreate && params.get('new') === '1' && (
         <AssetDrawer key="new" asset={null} mode="new" services={allServices} area={area} onClose={() => update({ new: null })} />
       )}
