@@ -174,4 +174,11 @@ class RiskValidatorTest {
         assertThat(errorsOf(valid.copy(treatment = "mitigate", actionIds = full, proposedActions = listOf("Separar cópias")), null))
             .containsExactly("actionIds")
     }
+
+    @Test
+    fun `the same proposal in another case is proposed once`() {
+        val risk = stored(valid.copy(treatment = "mitigate", proposedActions = listOf("Ativar MFA", "ativar mfa ")))
+
+        assertThat(risk.proposedActions).containsExactly("Ativar MFA")
+    }
 }

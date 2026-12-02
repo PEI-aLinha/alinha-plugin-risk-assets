@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '@alinha/plugin-sdk'
 import { RisksPage } from './RisksPage'
 import { ACT_MFA, ASSETS, ERP, MATRIX, OWNERS, RISKS, ROADMAP, RUI, SERVER, page } from '../test/fixtures'
-import { fakeApi, renderWithHost } from '../test/renderWithHost'
+import { fakeApi, renderWithHost, SAVE_WAIT_MS } from '../test/renderWithHost'
 
 const routes = (post: unknown = (_: string, init?: RequestInit) => ({ ...RISKS[0], ...JSON.parse(String(init?.body)), id: 'new' })) => ({
   '/risk-assets/risks?page=0&pageSize=100': page(RISKS),
@@ -85,7 +85,8 @@ describe('RiskWizard', () => {
     fireEvent.click(await within(dialog).findByRole('checkbox', { name: /Ativar dois fatores/ }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Registar risco' }))
 
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Novo risco' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Novo risco' })).not.toBeInTheDocument(),
+      { timeout: SAVE_WAIT_MS })
     expect(sentBody(api)).toEqual({
       assetId: SERVER, threat: 'Ransomware no servidor', vulnerability: null, likelihood: 2, impact: 3, treatment: 'mitigate', ownerId: null,
       acceptanceJustification: null, plainLanguage: null, actionIds: [ACT_MFA], proposedActions: [],
@@ -208,6 +209,14 @@ describe('RiskWizard', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Propor ação' }))
     expect(within(dialog).getByRole('checkbox', { name: /Isolar as cópias de segurança da rede/ })).toBeChecked()
     expect(api.mock.calls.some(([path]) => path === '/assessment/roadmap/actions')).toBe(false)
+
+    // The same title in another case is the same action.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Propor nova ação' }))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /Nova ação para o roadmap/ }),
+      { target: { value: 'ISOLAR as cópias de segurança da rede' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Propor ação' }))
+    expect(within(dialog).getByText('Já propôs esta ação.')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Registar risco' }))
     await waitFor(() => expect(sentBody(api).proposedActions).toEqual(['Isolar as cópias de segurança da rede']))
