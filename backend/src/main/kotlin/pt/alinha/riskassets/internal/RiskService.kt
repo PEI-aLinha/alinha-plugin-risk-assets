@@ -60,7 +60,7 @@ class RiskService(
     @Transactional
     fun register(input: RiskInput, extraErrors: List<FieldError> = emptyList()): RiskView {
         val risk = validated(input, extraErrors)
-        val links = resolveLinks(risk.actionIds, stored = emptySet())
+        val links = resolveLinks(risk.actionIds, stored = emptySet()) + proposeActions(risk.proposedActions)
         val now = Instant.now()
         val entity = risks.saveAndFlush(RiskEntity(UUID.randomUUID(), now, risk).apply { linkActions(links) })
         val level = matrix.levelOf(entity.score)
@@ -93,7 +93,7 @@ class RiskService(
         } + extraErrors
         // A value saved under an older, larger scale may be kept as it is; only a new value must be on the scale.
         val risk = validated(input, missingVersion, stored = entity.toData())
-        val links = resolveLinks(risk.actionIds, stored = entity.actions)
+        val links = resolveLinks(risk.actionIds, stored = entity.actions) + proposeActions(risk.proposedActions)
         val levelBefore = matrix.levelOf(entity.score)
         val actionsBefore = entity.actionIds
         val changed = entity.update(risk, Instant.now(), links)
@@ -130,6 +130,23 @@ class RiskService(
         }
         return kept + newIds.map { RiskActionLink(it, found.getValue(it).controlId) }
     }
+
+    /**
+     * Creates the actions proposed in the risk form at the end of the roadmap, in this transaction: they exist only if
+     * the risk is saved (alinha#239). Called after every check, so a refused risk proposes nothing.
+     */
+    private fun proposeActions(titles: List<String>): Set<RiskActionLink> {
+        if (titles.isEmpty()) return emptySet()
+        val roadmapActions = roadmap.getIfAvailable() ?: throw noRoadmap()
+        return titles.mapTo(mutableSetOf()) { title ->
+            val ref = roadmapActions.addProposed(title) ?: throw noRoadmap()
+            RiskActionLink(ref.id, ref.controlId)
+        }
+    }
+
+    private fun noRoadmap() = InvalidRiskException(
+        listOf(FieldError("proposedActions", "Ainda não há roadmap para esta organização: não é possível propor ações.")),
+    )
 
     private fun validated(input: RiskInput, extraErrors: List<FieldError> = emptyList(), stored: RiskData? = null): RiskData =
         when (val result = RiskValidator.validate(input, matrix, extraErrors, stored)) {

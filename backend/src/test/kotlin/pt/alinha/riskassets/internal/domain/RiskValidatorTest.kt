@@ -156,4 +156,22 @@ class RiskValidatorTest {
         assertThat(errorsOf(unchanged, old)).isEmpty()
         assertThat(errorsOf(unchanged.copy(threat = "Gelo"), old)).containsExactly("threat")
     }
+
+    @Test
+    fun `a proposed action counts as the link a mitigated risk needs`() {
+        val risk = stored(valid.copy(treatment = "mitigate", proposedActions = listOf("  Separar cópias  ", "Separar cópias", " ")))
+
+        assertThat(risk.proposedActions).containsExactly("Separar cópias")
+        assertThat(risk.actionIds).isEmpty()
+    }
+
+    @Test
+    fun `proposals need 5 characters, a mitigated risk, and count towards the limit`() {
+        assertThat(errorsOf(valid.copy(treatment = "mitigate", proposedActions = listOf("Fogo")), null))
+            .containsExactly("proposedActions")
+        assertThat(errorsOf(valid.copy(proposedActions = listOf("Separar cópias")), null)).containsExactly("actionIds")
+        val full = List(LINKED_ACTIONS_MAX) { UUID.randomUUID() }
+        assertThat(errorsOf(valid.copy(treatment = "mitigate", actionIds = full, proposedActions = listOf("Separar cópias")), null))
+            .containsExactly("actionIds")
+    }
 }

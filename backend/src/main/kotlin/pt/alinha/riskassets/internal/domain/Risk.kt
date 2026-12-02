@@ -18,6 +18,8 @@ data class RiskInput(
     val plainLanguage: String? = null,
     /** Roadmap actions that mitigate the risk (US36); null is the same as none. */
     val actionIds: List<UUID>? = null,
+    /** New actions to add to the roadmap and link, created in the risk's transaction (alinha#239). */
+    val proposedActions: List<String>? = null,
 )
 
 /** A valid risk: trimmed text, values of the matrix's scales. */
@@ -35,6 +37,8 @@ data class RiskData(
     val plainLanguage: String? = null,
     /** Roadmap actions that mitigate the risk; only with [RiskTreatment.MITIGATE], and then at least one. */
     val actionIds: Set<UUID> = emptySet(),
+    /** Titles of new roadmap actions to create and link when saving; never stored on the risk itself. */
+    val proposedActions: List<String> = emptyList(),
 ) {
     val score: Int get() = likelihood * impact
 }
@@ -47,6 +51,9 @@ const val VULNERABILITY_MAX = 500
 const val ACCEPTANCE_JUSTIFICATION_MAX = 1000
 const val PLAIN_LANGUAGE_MAX = 300
 const val LINKED_ACTIONS_MAX = 20
+/** Same bounds as a proposal made in the roadmap (assessment plugin). */
+const val PROPOSED_ACTION_MIN = 5
+const val PROPOSED_ACTION_MAX = 1000
 
 object RiskValidator {
     /**
@@ -113,15 +120,23 @@ object RiskValidator {
         }
 
         val actionIds = input.actionIds.orEmpty().toSet()
+        val proposed = input.proposedActions.orEmpty().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (proposed.any { it.length !in PROPOSED_ACTION_MIN..PROPOSED_ACTION_MAX }) {
+            errors += FieldError(
+                "proposedActions",
+                "Descreva cada nova ação com $PROPOSED_ACTION_MIN a $PROPOSED_ACTION_MAX caracteres.",
+            )
+        }
+        val linkCount = actionIds.size + proposed.size
         // A risk mitigated before links were required (alinha#239) keeps its treatment until someone links an action;
         // dropping the last link of a linked risk, or choosing "mitigar" now, still needs one.
         val unlinkedLegacy = stored?.treatment == RiskTreatment.MITIGATE && stored.actionIds.isEmpty()
         when {
-            treatment == RiskTreatment.MITIGATE && actionIds.isEmpty() && !unlinkedLegacy ->
+            treatment == RiskTreatment.MITIGATE && linkCount == 0 && !unlinkedLegacy ->
                 errors += FieldError("actionIds", "Para mitigar, ligue pelo menos uma ação do roadmap (ou proponha uma nova).")
-            treatment != RiskTreatment.MITIGATE && actionIds.isNotEmpty() ->
+            treatment != RiskTreatment.MITIGATE && linkCount > 0 ->
                 errors += FieldError("actionIds", "Só se ligam ações do roadmap a riscos a mitigar.")
-            actionIds.size > LINKED_ACTIONS_MAX ->
+            linkCount > LINKED_ACTIONS_MAX ->
                 errors += FieldError("actionIds", "Ligue no máximo $LINKED_ACTIONS_MAX ações.")
         }
 
@@ -129,7 +144,7 @@ object RiskValidator {
         return Validation.Valid(
             RiskData(
                 input.assetId, threat, vulnerability, input.likelihood!!, input.impact!!, treatment, input.ownerId,
-                justification, plainLanguage, actionIds,
+                justification, plainLanguage, actionIds, proposed,
             ),
         )
     }

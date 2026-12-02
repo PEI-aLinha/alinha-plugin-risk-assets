@@ -40,13 +40,15 @@ private fun riskBody(
     justification: String? = if (treatment == "accept") "O custo de tratar é maior do que o impacto previsto" else null,
     plainLanguage: String? = null,
     actionIds: List<UUID> = emptyList(),
+    proposedActions: List<String> = emptyList(),
 ) = """
     {${version?.let { "\"version\": $it," } ?: ""}
      "threat": "$threat", "vulnerability": "Cópias de segurança no mesmo servidor",
      "likelihood": $likelihood, "impact": $impact, "treatment": ${treatment?.let { "\"$it\"" } ?: "null"},
      "acceptanceJustification": ${justification?.let { "\"$it\"" } ?: "null"},
      "plainLanguage": ${plainLanguage?.let { "\"$it\"" } ?: "null"},
-     "actionIds": [${actionIds.joinToString { "\"$it\"" }}]}
+     "actionIds": [${actionIds.joinToString { "\"$it\"" }}],
+     "proposedActions": [${proposedActions.joinToString { "\"$it\"" }}]}
 """.trimIndent()
 
 @SpringBootTest(classes = [RiskAssetsTestApplication::class])
@@ -116,6 +118,34 @@ class RiskRegisterIntegrationTest {
             jsonPath("$.version") { value(0) }
             jsonPath("$.assetId") { value(null) }
         }
+    }
+
+    @Test
+    fun `an action proposed in the risk form is created with the risk and linked to it`() {
+        val id = registeredId(riskBody(treatment = "mitigate", proposedActions = listOf("Separar as cópias de segurança")))
+
+        assertThat(roadmap.proposed(tenant)).containsExactly("Separar as cópias de segurança")
+        read("$RISKS/$id").andExpect { jsonPath("$.actionIds.length()") { value(1) } }
+    }
+
+    @Test
+    fun `a refused risk proposes no action`() {
+        register(riskBody(threat = "", treatment = "mitigate", proposedActions = listOf("Separar as cópias de segurança")))
+            .andExpect { status { isUnprocessableEntity() } }
+
+        assertThat(roadmap.proposed(tenant)).isEmpty()
+    }
+
+    @Test
+    fun `without a roadmap a proposal is a field error and the risk is not saved`() {
+        roadmap.removeRoadmap(tenant)
+
+        register(riskBody(treatment = "mitigate", proposedActions = listOf("Separar as cópias de segurança"))).andExpect {
+            status { isUnprocessableEntity() }
+            jsonPath("$.errors[0].field") { value("proposedActions") }
+        }
+        assertThat(jdbc.queryForObject("select count(*) from riskassets.risk where tenant_id = ?", Long::class.java, tenant))
+            .isZero()
     }
 
     @Test

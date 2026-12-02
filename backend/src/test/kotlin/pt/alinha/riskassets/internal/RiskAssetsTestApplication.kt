@@ -152,10 +152,32 @@ class FakeRoadmap(private val tenants: TenantContext) : RoadmapActions {
         return action.id
     }
 
+    private val proposals = ConcurrentHashMap<TenantId, List<String>>()
+    private val withoutRoadmap = ConcurrentHashMap.newKeySet<TenantId>()
+
     fun reset(tenant: UUID) {
         actions.remove(TenantId(tenant))
+        proposals.remove(TenantId(tenant))
+        withoutRoadmap.remove(TenantId(tenant))
     }
+
+    /** [tenant] has no roadmap yet: proposals are refused. */
+    fun removeRoadmap(tenant: UUID) {
+        withoutRoadmap += TenantId(tenant)
+    }
+
+    /** Titles proposed through [addProposed] for [tenant], in order. */
+    fun proposed(tenant: UUID): List<String> = proposals[TenantId(tenant)].orEmpty()
 
     override fun find(ids: Collection<UUID>): List<RoadmapActionRef> =
         actions[tenants.current()].orEmpty().filter { it.id in ids }
+
+    override fun addProposed(title: String): RoadmapActionRef? {
+        val tenant = tenants.current()
+        if (tenant in withoutRoadmap) return null
+        val action = RoadmapActionRef(UUID.randomUUID(), UUID.nameUUIDFromBytes(tenant.toString().toByteArray()), null)
+        actions.merge(tenant, listOf(action)) { a, b -> a + b }
+        proposals.merge(tenant, listOf(title)) { a, b -> a + b }
+        return action
+    }
 }

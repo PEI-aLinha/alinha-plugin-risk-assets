@@ -81,10 +81,11 @@ class RiskEntity(
 
     /**
      * Applies [risk] and returns the names of the fields that changed (for the audit trail, no values). [links] are the
-     * resolved [RiskData.actionIds], with their controls.
+     * resolved [RiskData.actionIds] plus any actions proposed with this save, with their controls.
      */
     fun update(risk: RiskData, at: Instant, links: Set<RiskActionLink> = emptySet()): List<String> {
         val before = toData()
+        val linkedIds = links.mapTo(mutableSetOf()) { it.actionId }
         val changed = listOfNotNull(
             "assetId".takeIf { before.assetId != risk.assetId },
             "threat".takeIf { before.threat != risk.threat },
@@ -95,7 +96,7 @@ class RiskEntity(
             "ownerId".takeIf { before.ownerId != risk.ownerId },
             "acceptanceJustification".takeIf { before.acceptanceJustification != risk.acceptanceJustification },
             "plainLanguage".takeIf { before.plainLanguage != risk.plainLanguage },
-            "actions".takeIf { before.actionIds != risk.actionIds },
+            "actions".takeIf { before.actionIds != linkedIds },
         )
         if (changed.isEmpty()) return changed
         assetId = risk.assetId
@@ -108,12 +109,12 @@ class RiskEntity(
         ownerId = risk.ownerId
         acceptanceJustification = risk.acceptanceJustification
         plainLanguage = risk.plainLanguage
-        if (before.actionIds != risk.actionIds) linkActions(links)
+        if (before.actionIds != linkedIds) linkActions(links)
         updatedAt = at
         return changed
     }
 
-    /** Replaces the linked actions; [links] must be the resolved form of [RiskData.actionIds]. */
+    /** Replaces the linked actions; [links] must be the resolved [RiskData.actionIds] plus new proposals. */
     fun linkActions(links: Set<RiskActionLink>) {
         actionLinks.retainAll(links)
         actionLinks.addAll(links)
