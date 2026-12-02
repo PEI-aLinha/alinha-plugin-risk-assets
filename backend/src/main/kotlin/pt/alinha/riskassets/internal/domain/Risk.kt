@@ -120,7 +120,8 @@ object RiskValidator {
         }
 
         val actionIds = input.actionIds.orEmpty().toSet()
-        val proposed = input.proposedActions.orEmpty().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        // The same title in another case is the same action: the roadmap would otherwise get it twice.
+        val proposed = input.proposedActions.orEmpty().map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
         if (proposed.any { it.length !in PROPOSED_ACTION_MIN..PROPOSED_ACTION_MAX }) {
             errors += FieldError(
                 "proposedActions",

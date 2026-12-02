@@ -100,7 +100,7 @@ function ProposeAction({ taken, onPropose }: { taken: string[]; onPropose: (titl
       setError('Descreva a ação em poucas palavras.')
       return
     }
-    if (taken.includes(title)) {
+    if (taken.some((t) => t.toLowerCase() === title.toLowerCase())) {
       setError('Já propôs esta ação.')
       return
     }

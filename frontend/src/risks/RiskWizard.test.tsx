@@ -210,6 +210,14 @@ describe('RiskWizard', () => {
     expect(within(dialog).getByRole('checkbox', { name: /Isolar as cópias de segurança da rede/ })).toBeChecked()
     expect(api.mock.calls.some(([path]) => path === '/assessment/roadmap/actions')).toBe(false)
 
+    // The same title in another case is the same action.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Propor nova ação' }))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /Nova ação para o roadmap/ }),
+      { target: { value: 'ISOLAR as cópias de segurança da rede' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Propor ação' }))
+    expect(within(dialog).getByText('Já propôs esta ação.')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+
     fireEvent.click(within(dialog).getByRole('button', { name: 'Registar risco' }))
     await waitFor(() => expect(sentBody(api).proposedActions).toEqual(['Isolar as cópias de segurança da rede']))
     expect(sentBody(api).actionIds).toEqual([])
