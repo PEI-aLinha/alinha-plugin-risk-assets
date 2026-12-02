@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@alinha/plugin-sdk'
 import { ClientAssetsPage, ConsultantAssetsPage } from './AssetsPage'
@@ -62,6 +62,24 @@ describe('AssetsPage (Designated Officer)', () => {
     await waitFor(() => expect(rows()).toHaveLength(1))
     expect(rows()[0]).toHaveTextContent('NAS de cópias')
     expect(screen.getByText('1 de 2')).toBeInTheDocument()
+  })
+
+  it('searches as you type, shows the selects behind "Filtros", and "Limpar" clears it all', async () => {
+    const { router } = client()
+    const search = await screen.findByRole('searchbox', { name: 'Pesquisar ativos' })
+
+    fireEvent.change(search, { target: { value: 'produção' } })
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    expect(rows()[0]).toHaveTextContent('ERP')
+    expect(router.state.location.search).toBe('?q=produ%C3%A7%C3%A3o')
+
+    expect(screen.queryByRole('combobox', { name: 'Tipo' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Filtros' }))
+    expect(screen.getByRole('combobox', { name: 'Tipo' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar' }))
+    await waitFor(() => expect(rows()).toHaveLength(2))
+    expect(router.state.location.search).toBe('')
   })
 
   it('says "Nenhum ativo corresponde aos filtros." for a filter that matches nothing', async () => {

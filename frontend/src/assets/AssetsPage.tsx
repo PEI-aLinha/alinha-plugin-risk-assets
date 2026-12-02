@@ -179,6 +179,10 @@ function AssetsPage({ area }: { area: Area }) {
               </dd>
             </div>
           </dl>
+          {/*
+            File actions sit here, with the summary they act on (prototype). risk-assets#7 adds "Exportar Lista de
+            Ativos" (GET /risk-assets/export, asset:read) once its endpoint (#27) is merged.
+          */}
         </div>
 
         {all.length > 0 && (
