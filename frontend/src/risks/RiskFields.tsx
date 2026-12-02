@@ -152,7 +152,8 @@ export function TreatFields({ form, errors, onChange, owners, assetType }: Field
       )}
       {form.treatment === 'mitigate' && (
         <RoadmapActionPicker value={form.actionIds} onChange={(actionIds) => onChange({ actionIds })}
-          assetType={assetType} error={errors.actionIds} />
+          proposed={form.proposedActions} onProposedChange={(proposedActions) => onChange({ proposedActions })}
+          assetType={assetType} error={errors.actionIds ?? errors.proposedActions} />
       )}
       <Field label="Responsável pelo risco" optional hint={hint} error={errors.ownerId}>
         {(p) => (

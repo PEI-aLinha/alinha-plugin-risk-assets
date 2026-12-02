@@ -14,6 +14,8 @@ export interface RiskForm {
   plainLanguage: string
   /** Roadmap actions that mitigate the risk. Kept while another treatment is chosen; sent only with `mitigate`. */
   actionIds: string[]
+  /** New roadmap actions to create with the risk, in its save (alinha#239). Sent only with `mitigate`. */
+  proposedActions: string[]
 }
 
 export type RiskField = keyof RiskForm
@@ -32,12 +34,12 @@ export const PLAIN_LANGUAGE_MAX = 300
 export const STEPS: { label: string; description: string; fields: RiskField[] }[] = [
   { label: 'Identificar', description: 'O que pode correr mal e a que ativo', fields: ['assetId', 'threat', 'vulnerability', 'plainLanguage'] },
   { label: 'Avaliar', description: 'Quão provável e quão grave', fields: ['likelihood', 'impact'] },
-  { label: 'Tratar', description: 'O que fazer e quem acompanha', fields: ['treatment', 'acceptanceJustification', 'actionIds', 'ownerId'] },
+  { label: 'Tratar', description: 'O que fazer e quem acompanha', fields: ['treatment', 'acceptanceJustification', 'actionIds', 'proposedActions', 'ownerId'] },
 ]
 
 export const emptyForm = (assetId: string | null = null): RiskForm => ({
   assetId, threat: '', vulnerability: '', likelihood: null, impact: null, treatment: null, ownerId: null,
-  acceptanceJustification: '', plainLanguage: '', actionIds: [],
+  acceptanceJustification: '', plainLanguage: '', actionIds: [], proposedActions: [],
 })
 
 export const formOf = (risk: Risk): RiskForm => ({
@@ -51,6 +53,7 @@ export const formOf = (risk: Risk): RiskForm => ({
   acceptanceJustification: risk.acceptanceJustification ?? '',
   plainLanguage: risk.plainLanguage ?? '',
   actionIds: [...(risk.actionIds ?? [])],
+  proposedActions: [],
 })
 
 /**
@@ -88,7 +91,8 @@ export function validate(
   }
   // A risk mitigated before links were required keeps its treatment without links (alinha#239).
   const unlinkedLegacy = saved?.treatment === 'mitigate' && saved.actionIds.length === 0
-  if (fields.includes('actionIds') && form.treatment === 'mitigate' && form.actionIds.length === 0 && !unlinkedLegacy) {
+  const links = form.actionIds.length + form.proposedActions.length
+  if (fields.includes('actionIds') && form.treatment === 'mitigate' && links === 0 && !unlinkedLegacy) {
     errors.actionIds = 'Para mitigar, ligue pelo menos uma ação do roadmap (ou proponha uma nova).'
   }
   if (fields.includes('likelihood') && form.likelihood === null) errors.likelihood = 'Escolha a probabilidade.'
@@ -108,6 +112,7 @@ export const toInput = (form: RiskForm): RiskInput => ({
   acceptanceJustification: form.treatment === 'accept' ? form.acceptanceJustification.trim() : null,
   plainLanguage: form.plainLanguage.trim() || null,
   actionIds: form.treatment === 'mitigate' ? [...new Set(form.actionIds)] : [],
+  proposedActions: form.treatment === 'mitigate' ? form.proposedActions : [],
 })
 
 const FIELDS = new Set<string>(STEPS.flatMap((s) => s.fields))
@@ -127,4 +132,6 @@ const sameIds = (a: string[], b: string[]) => {
 
 export const isSameForm = (a: RiskForm, b: RiskForm) =>
   (Object.keys(a) as RiskField[]).every((k) =>
-    k === 'actionIds' ? sameIds(a.actionIds, b.actionIds) : a[k] === b[k])
+    k === 'actionIds' ? sameIds(a.actionIds, b.actionIds)
+      : k === 'proposedActions' ? a.proposedActions.join('\n') === b.proposedActions.join('\n')
+        : a[k] === b[k])

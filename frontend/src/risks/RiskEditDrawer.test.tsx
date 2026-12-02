@@ -51,7 +51,7 @@ describe('RiskEditDrawer', () => {
       assetId: SERVER, threat: 'Ransomware no servidor de produção', vulnerability: 'Cópias de segurança no mesmo servidor',
       likelihood: 2, impact: 3, treatment: 'accept', ownerId: RUI, version: 3,
       acceptanceJustification: 'O custo de tratar é maior do que o impacto.',
-      plainLanguage: 'Um vírus pode parar a produção durante dias.', actionIds: [],
+      plainLanguage: 'Um vírus pode parar a produção durante dias.', actionIds: [], proposedActions: [],
     }))
     expect(await screen.findByText('Risco atualizado')).toBeInTheDocument()
   })

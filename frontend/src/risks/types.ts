@@ -12,7 +12,6 @@ export type AssetPage = components['schemas']['AssetPage']
 export type AssetType = components['schemas']['AssetType']
 export type Roadmap = components['schemas']['Roadmap']
 export type RoadmapAction = components['schemas']['RoadmapAction']
-export type RoadmapActionProposal = components['schemas']['RoadmapActionProposal']
 
 /** Query keys of the risk register; every one starts with the plugin id, so invalidating `risks` reaches them all. */
 export const KEYS = {

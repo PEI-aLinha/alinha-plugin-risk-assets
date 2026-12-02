@@ -88,7 +88,7 @@ describe('RiskWizard', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Novo risco' })).not.toBeInTheDocument())
     expect(sentBody(api)).toEqual({
       assetId: SERVER, threat: 'Ransomware no servidor', vulnerability: null, likelihood: 2, impact: 3, treatment: 'mitigate', ownerId: null,
-      acceptanceJustification: null, plainLanguage: null, actionIds: [ACT_MFA],
+      acceptanceJustification: null, plainLanguage: null, actionIds: [ACT_MFA], proposedActions: [],
     })
     expect(await screen.findByText('Risco "Ransomware no servidor" registado')).toBeInTheDocument()
   })
@@ -193,10 +193,8 @@ describe('RiskWizard', () => {
     expect(api.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'POST')).toBe(false)
   })
 
-  it('proposes a new action and links it', async () => {
-    const proposed = { ...ROADMAP.actions[2], id: 'new-action', title: 'Isolar as cópias de segurança da rede', controlId: null,
-      proposed: true, dueOn: null, baseRank: 4, rank: 4 }
-    const api = fakeApi({ ...routes(), 'POST /assessment/roadmap/actions': proposed })
+  it('proposes a new action that is sent with the risk, not before (alinha#239)', async () => {
+    const api = fakeApi(routes())
     const { dialog } = await open(`/portfolio/acme/risks?new=1&asset=${SERVER}`, api)
     await toLastStep(dialog)
     fireEvent.click(within(dialog).getByRole('radio', { name: /Mitigar/ }))
@@ -208,11 +206,26 @@ describe('RiskWizard', () => {
 
     fireEvent.change(input, { target: { value: 'Isolar as cópias de segurança da rede' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Propor ação' }))
-    expect(await screen.findByText('Ação proposta para o roadmap')).toBeInTheDocument()
+    expect(within(dialog).getByRole('checkbox', { name: /Isolar as cópias de segurança da rede/ })).toBeChecked()
+    expect(api.mock.calls.some(([path]) => path === '/assessment/roadmap/actions')).toBe(false)
+
     fireEvent.click(within(dialog).getByRole('button', { name: 'Registar risco' }))
-    await waitFor(() => expect(sentBody(api).actionIds).toEqual(['new-action']))
-    const proposal = api.mock.calls.find(([path]) => path === '/assessment/roadmap/actions')
-    expect(JSON.parse(String((proposal![1] as RequestInit).body))).toEqual({ title: 'Isolar as cópias de segurança da rede' })
+    await waitFor(() => expect(sentBody(api).proposedActions).toEqual(['Isolar as cópias de segurança da rede']))
+    expect(sentBody(api).actionIds).toEqual([])
+  })
+
+  it('a proposal can be taken back before saving', async () => {
+    const { dialog } = await open(`/portfolio/acme/risks?new=1&asset=${SERVER}`, fakeApi(routes()))
+    await toLastStep(dialog)
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Mitigar/ }))
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Propor nova ação' }))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /Nova ação para o roadmap/ }),
+      { target: { value: 'Isolar as cópias de segurança da rede' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Propor ação' }))
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Isolar as cópias de segurança da rede/ }))
+
+    expect(within(dialog).queryByRole('checkbox', { name: /Isolar as cópias de segurança da rede/ })).not.toBeInTheDocument()
   })
 
   it('cannot mitigate before the organization has a roadmap', async () => {

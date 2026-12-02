@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { errorMessage } from '@alinha/plugin-sdk'
-import { Button, Checkbox, Field, TextInput, useToast } from '@alinha/ui'
-import { useProposeAction, useRoadmap } from './queries'
+import { Button, Checkbox, Field, TextInput } from '@alinha/ui'
+import { useRoadmap } from './queries'
 import { orderForPicker, isSuggested } from './suggestions'
 import type { AssetType, RoadmapAction } from './types'
 
@@ -24,15 +24,19 @@ export function actionMeta(a: RoadmapAction, suggested = false): string {
 interface Props {
   value: string[]
   onChange: (ids: string[]) => void
+  /** Titles of new actions, created in the roadmap only when the risk is saved. */
+  proposed: string[]
+  onProposedChange: (titles: string[]) => void
   assetType: AssetType | null | undefined
   error?: string
 }
 
 /**
  * The roadmap actions that mitigate a risk (US36): the assessment plugin's roadmap, read over HTTP. Suggested actions
- * for the asset's type come first. A consultant can also propose a new action, which goes to the end of the roadmap.
+ * for the asset's type come first. A consultant can also propose a new action: it goes to the end of the roadmap when
+ * the risk is saved, never before (cancelling the form leaves the roadmap as it was).
  */
-export function RoadmapActionPicker({ value, onChange, assetType, error }: Props) {
+export function RoadmapActionPicker({ value, onChange, proposed, onProposedChange, assetType, error }: Props) {
   const roadmap = useRoadmap()
   const actions = roadmap.data?.actions ?? []
   const ordered = orderForPicker(actions, assetType)
@@ -63,20 +67,26 @@ export function RoadmapActionPicker({ value, onChange, assetType, error }: Props
                 hint="Desmarque para a desligar deste risco." />
             </li>
           ))}
+          {proposed.map((title) => (
+            <li key={title} className="rounded-[10px] border border-dashed border-brand/40 px-3 py-2.5">
+              <Checkbox checked onChange={() => onProposedChange(proposed.filter((t) => t !== title))} label={title}
+                hint="Nova ação: entra no roadmap quando guardar o risco. Desmarque para a retirar." />
+            </li>
+          ))}
         </ul>
       )}
-      {roadmap.data && <ProposeAction onProposed={(action) => onChange([...value, action.id])} />}
+      {roadmap.data && (
+        <ProposeAction taken={proposed} onPropose={(title) => onProposedChange([...proposed, title])} />
+      )}
       {error && <p id="roadmap-actions-error" className="text-sm font-medium text-danger">{error}</p>}
     </fieldset>
   )
 }
 
-function ProposeAction({ onProposed }: { onProposed: (action: RoadmapAction) => void }) {
+function ProposeAction({ taken, onPropose }: { taken: string[]; onPropose: (title: string) => void }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const [error, setError] = useState<string>()
-  const propose = useProposeAction()
-  const toast = useToast()
 
   const close = () => {
     setOpen(false)
@@ -90,14 +100,12 @@ function ProposeAction({ onProposed }: { onProposed: (action: RoadmapAction) => 
       setError('Descreva a ação em poucas palavras.')
       return
     }
-    propose.mutate({ title }, {
-      onSuccess: (action) => {
-        onProposed(action)
-        toast.show('Ação proposta para o roadmap', 'success')
-        close()
-      },
-      onError: (e) => setError(errorMessage(e)),
-    })
+    if (taken.includes(title)) {
+      setError('Já propôs esta ação.')
+      return
+    }
+    onPropose(title)
+    close()
   }
 
   if (!open) {
@@ -111,7 +119,7 @@ function ProposeAction({ onProposed }: { onProposed: (action: RoadmapAction) => 
   }
   return (
     <div className="grid gap-2.5 rounded-[12px] border border-line-soft bg-paper-soft p-3.5">
-      <Field label="Nova ação para o roadmap" hint="Entra no fim do roadmap e sobe se ficar ligada a riscos altos." error={error}>
+      <Field label="Nova ação para o roadmap" hint="Entra no fim do roadmap e sobe quando ficar ligada a riscos: primeiro os altos." error={error}>
         {(p) => (
           <TextInput id={p.id} aria-describedby={p.describedBy} invalid={p.invalid} maxLength={PROPOSAL_MAX} autoFocus
             placeholder="Ex.: Isolar as cópias de segurança da rede (offline)" value={text}
@@ -126,7 +134,7 @@ function ProposeAction({ onProposed }: { onProposed: (action: RoadmapAction) => 
       </Field>
       <div className="flex justify-end gap-2">
         <Button variant="ghost" size="sm" onClick={close}>Cancelar</Button>
-        <Button size="sm" onClick={submit} loading={propose.isPending}>Propor ação</Button>
+        <Button size="sm" onClick={submit}>Propor ação</Button>
       </div>
     </div>
   )

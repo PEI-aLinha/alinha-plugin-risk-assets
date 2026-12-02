@@ -17,7 +17,7 @@ describe('riskForm', () => {
 
   it('builds the request body with trimmed text and nulls for what is empty', () => {
     const form = { ...emptyForm('a1'), threat: '  Ransomware ', vulnerability: '   ', likelihood: 2, impact: 3 }
-    expect(toInput(form)).toEqual({ assetId: 'a1', threat: 'Ransomware', vulnerability: null, likelihood: 2, impact: 3, treatment: null, ownerId: null, acceptanceJustification: null, plainLanguage: null, actionIds: [] })
+    expect(toInput(form)).toEqual({ assetId: 'a1', threat: 'Ransomware', vulnerability: null, likelihood: 2, impact: 3, treatment: null, ownerId: null, acceptanceJustification: null, plainLanguage: null, actionIds: [], proposedActions: [] })
   })
 
   it('asks why a risk is accepted, and sends the reason only with accept', () => {

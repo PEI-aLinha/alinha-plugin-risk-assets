@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { ApiError, useApiMutation, useApiQuery, useHost } from '@alinha/plugin-sdk'
 import {
   KEYS, type Asset, type Risk, type RiskInput, type RiskMatrixConfig, type RiskOwner, type RiskUpdate, type Roadmap,
-  type RoadmapAction, type RoadmapActionProposal,
 } from './types'
 
 /** The API's largest page (ADR 0003). */
@@ -70,7 +69,3 @@ export function useRoadmap() {
     enabled,
   })
 }
-
-/** "Propor nova ação": a new action at the end of the roadmap. */
-export const useProposeAction = () =>
-  useApiMutation<RoadmapActionProposal, RoadmapAction>({ path: '/assessment/roadmap/actions', invalidates: [KEYS.roadmap] })
