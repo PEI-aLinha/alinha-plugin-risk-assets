@@ -1,16 +1,19 @@
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { CirclePlus, Layers, Plus } from 'lucide-react'
 import { useHost } from '@alinha/plugin-sdk'
 import {
-  Avatar, Button, CriticalityBadge, DataTable, EmptyState, ErrorState, Note, PageHeader, RiskBadge, SkeletonRows,
-  initialsOf, type ColumnDef,
+  Avatar, Button, CriticalityBadge, DataTable, EmptyState, ErrorState, Note, PageHeader, RiskBadge, Segmented,
+  SkeletonRows, initialsOf, type ColumnDef,
 } from '@alinha/ui'
 import { useAllRisks } from '../risks/queries'
 import type { Risk } from '../risks/types'
 import { AssetDrawer } from './AssetDrawer'
 import { registerRiskPath } from './AssetRisks'
+import { ServiceMap } from './ServiceMap'
 import { ServicesDrawer } from './ServicesDrawer'
 import { AssetFilters } from './AssetFilters'
+import { BulkBar } from './BulkBar'
 import { FILTER_KEYS, applyFilters, readFilters, serviceNames, type AssetFilterState } from './filterState'
 import { useAllAssets, useAllServices } from './queries'
 import { ASSET_TYPE_LABEL, type Asset, type CriticalService } from './types'
@@ -96,8 +99,8 @@ function AssetCard({ asset, services }: { asset: Asset; services: CriticalServic
  * The asset inventory and its critical services (risk-assets#3, prototype screens 07/07b). The Designated Officer
  * fills it in; the consultant reads it to register risks.
  *
- * URL state: `?asset=<id>` opens an asset, `?new=1` adds one, `?services=1` opens the critical services, and the
- * filters `q`, `type`, `service`, `criticality`.
+ * URL state: `?asset=<id>` opens an asset, `?new=1` adds one, `?services=1` opens the critical services,
+ * `?view=services` shows the assets by service, and the filters `q`, `type`, `service`, `criticality`.
  */
 function AssetsPage({ area }: { area: Area }) {
   const { can, organization } = useHost()
@@ -108,6 +111,7 @@ function AssetsPage({ area }: { area: Area }) {
   const seeRisks = can('risk')
   const risks = useAllRisks(seeRisks)
   const filters = readFilters(params)
+  const [picked, setPicked] = useState<string[]>([])
 
   const update: Update = (next) =>
     setParams((current) => {
@@ -144,6 +148,12 @@ function AssetsPage({ area }: { area: Area }) {
   const all = assets.data
   // An unknown id (removed, or another organization's) opens nothing.
   const selected = all.find((a) => a.id === params.get('asset')) ?? null
+  // Only the rows shown can stay selected: a bulk action must never reach rows a filter hides.
+  const chosen = visible.filter((a) => picked.includes(a.id))
+  const canSelect = !consultant && can('asset', 'edit')
+  const byService = params.get('view') === 'services'
+  const owners = [...new Set(all.map((a) => a.owner))].sort((a, b) => a.localeCompare(b, 'pt'))
+  const riskLevel = seeRisks ? (id: string) => topRisk(risks.data ?? [], id).level : undefined
   return (
     <>
       {header}
@@ -172,12 +182,21 @@ function AssetsPage({ area }: { area: Area }) {
         </div>
 
         {all.length > 0 && (
-          <AssetFilters value={filters} assets={all} services={allServices} shown={visible.length}
-            onChange={(n: Partial<AssetFilterState>) => update(n as Record<string, string>)}
-            onClear={() => update(Object.fromEntries(FILTER_KEYS.map((k) => [k, null])))} />
+          <div className="flex flex-wrap items-start gap-2.5">
+            <div className="min-w-0 flex-1 basis-[320px]">
+              <AssetFilters value={filters} assets={all} services={allServices} shown={visible.length}
+                onChange={(n: Partial<AssetFilterState>) => update(n as Record<string, string>)}
+                onClear={() => update(Object.fromEntries(FILTER_KEYS.map((k) => [k, null])))} />
+            </div>
+            <Segmented ariaLabel="Vista" value={byService ? 'services' : 'table'} onChange={(v) => update({ view: v === 'table' ? null : v })}
+              options={[{ value: 'table', label: 'Tabela' }, { value: 'services', label: 'Por serviço' }]} />
+          </div>
         )}
 
-        <DataTable
+        {canSelect && chosen.length > 0 && <BulkBar selected={chosen} owners={owners} onDone={setPicked} />}
+        {byService && all.length > 0 ? (
+          <ServiceMap assets={visible} services={allServices} topRisk={riskLevel} onOpen={(a) => update({ asset: a.id })} />
+        ) : <DataTable
           caption="Ativos da organização"
           data={visible}
           columns={columns(allServices, {
@@ -196,7 +215,10 @@ function AssetsPage({ area }: { area: Area }) {
                 </EmptyState>
               )
             : <p className="px-5 py-8 text-center text-sm text-ink-soft">Nenhum ativo corresponde aos filtros.</p>}
-        />
+          selected={canSelect ? chosen.map((a) => a.id) : undefined}
+          onSelectedChange={canSelect ? setPicked : undefined}
+          selectLabel={(a) => a.name}
+        />}
       </div>
 
       {params.get('services') === '1' && can('critical-service') && (
