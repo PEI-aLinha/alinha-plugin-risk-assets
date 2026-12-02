@@ -22,6 +22,9 @@ const routes = (over: Record<string, unknown> = {}) => ({
 /** Rows of the register (not of the heat map), without the header row. */
 const rows = () => within(screen.getByRole('table', { name: /Riscos registados/ })).getAllByRole('row').slice(1)
 
+/** How long a test waits for a save to answer and the drawer to close (CI runners can be slow). */
+const SAVE_WAIT_MS = 5000
+
 describe('RisksPage', () => {
   it('lists the risks in the API order, with the level the server sent', async () => {
     // The server's level wins even where the bands would say otherwise: the UI never computes it.
@@ -148,8 +151,11 @@ describe('RisksPage', () => {
     fireEvent.change(within(dialog).getByRole('textbox', { name: /^Fragilidade/ }), { target: { value: 'Sem cópias fora do servidor' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar alterações' }))
     // The page is inert while the drawer closes (slower on CI): wait for it to go before using the notice.
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ransomware no servidor de produção' })).not.toBeInTheDocument())
-    const status = await screen.findByText('As ações ligadas ao risco "Ransomware no servidor de produção" subiram no roadmap.')
+    // The drawer closes only once the save answers, which can take over a second on a busy runner.
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ransomware no servidor de produção' })).not.toBeInTheDocument(),
+      { timeout: SAVE_WAIT_MS })
+    const status = await screen.findByText('As ações ligadas ao risco "Ransomware no servidor de produção" subiram no roadmap.',
+      {}, { timeout: SAVE_WAIT_MS })
     fireEvent.click(await within(status.closest('[role="status"]') as HTMLElement).findByRole('button', { name: 'Ver antes e depois' }))
     const before = await screen.findByRole('dialog', { name: 'Antes e depois no roadmap' })
     expect(within(before).getByLabelText('Subiu 1 posições: era a 2.ª, agora é a 1.ª')).toBeInTheDocument()
