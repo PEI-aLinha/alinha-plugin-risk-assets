@@ -109,10 +109,11 @@ class RiskService(
 
     /**
      * The tenant-filtered load is the check: another organization's asset is as unknown as a deleted one (alinha#238).
-     * The table's key (tenant_id, asset_id) refuses a link that slips past it, e.g. an asset deleted meanwhile.
+     * The asset stays locked until the write commits, so it cannot be deleted between this check and the insert; the
+     * table's key (tenant_id, asset_id) is the safety net.
      */
     private fun assetErrors(assetId: UUID?): List<FieldError> =
-        if (assetId == null || assets.findOneById(assetId) != null) {
+        if (assetId == null || assets.findSharedById(assetId) != null) {
             emptyList()
         } else {
             listOf(FieldError("assetId", "Este ativo não existe ou foi apagado. Escolha outro ativo."))

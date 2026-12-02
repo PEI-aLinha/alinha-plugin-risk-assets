@@ -96,7 +96,9 @@ class AssetInventory(
 
     @Transactional
     fun delete(id: UUID) {
-        val entity = assets.findOneById(id) ?: throw AssetNotFoundException()
+        // Locked before the risks are read: a risk write linking this asset either committed already (and is in the
+        // list below) or waits and then gets a 422, so the key never drops an unaudited link.
+        val entity = assets.findLockedById(id) ?: throw AssetNotFoundException()
         // The risks stay, without the link; each change is audited like any other risk update (alinha#238).
         val now = Instant.now()
         for (risk in risks.findAllByAssetId(id)) {
