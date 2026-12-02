@@ -52,7 +52,10 @@ export function useDeleteAsset() {
   })
 }
 
-/** Creates a critical service, or updates the one with `id`. Assets show service names, so they refresh too. */
+/**
+ * Creates a critical service, or updates the one with `id`. Assets hold only service ids and the page looks the names
+ * up in the services list, so re-reading the services is enough for a rename to show everywhere.
+ */
 export function useSaveService() {
   const { api } = useHost()
   const client = useQueryClient()

@@ -78,6 +78,23 @@ describe('ServicesDrawer', () => {
     expect(body(writes[0])).toMatchObject({ version: BILLING.version, name: 'Faturação', owner: 'Contabilidade' })
   })
 
+  it('shows a renamed service in the table straight away', async () => {
+    let renamed = false
+    render(() => { renamed = true; return { ...BILLING, name: 'Vendas', version: BILLING.version + 1 } }, RESPONSIBLE, {
+      [SERVICE_LIST]: () => page(renamed ? [{ ...BILLING, name: 'Vendas' }, PRODUCTION] : [BILLING, PRODUCTION]),
+    })
+    const dialog = await drawer()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Editar Faturação' }))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Nome do serviço' }), { target: { value: 'Vendas' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar serviço' }))
+
+    await screen.findByText('Serviço crítico guardado')
+    // The drawer hides the page from assistive tech while open, so look past it.
+    const table = screen.getByRole('table', { name: 'Ativos da organização', hidden: true })
+    await waitFor(() => expect(within(table).getByText('ERP', { selector: 'td *, td' }).closest('tr')).toHaveTextContent('Vendas'))
+  })
+
   it('shows a duplicate name under the name field', async () => {
     render(() => new ApiError(422, '/risk-assets/services', undefined, {
       code: 'VALIDATION_FAILED', detail: 'Há dados por corrigir.', errors: [{ field: 'name', message: 'Já existe um serviço com este nome.' }],
