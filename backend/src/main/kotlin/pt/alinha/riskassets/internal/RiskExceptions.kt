@@ -4,4 +4,7 @@ import pt.alinha.riskassets.internal.domain.FieldError
 
 class InvalidRiskException(val errors: List<FieldError>) : RuntimeException("Invalid risk data")
 class RiskNotFoundException : RuntimeException("Risk not found")
+
+/** The client reads the register only after the consultant validates the roadmap (alinha#240). */
+class RegisterNotReleasedException : RuntimeException("Risk register not released before the roadmap is validated")
 class StaleRiskVersionException : RuntimeException("Stale risk version")

@@ -7,6 +7,7 @@ import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import pt.alinha.core.access.CurrentPermissions
 import pt.alinha.core.audit.AuditTrail
 import pt.alinha.core.compliance.RoadmapActions
 import pt.alinha.core.tenant.CorrelationContext
@@ -41,17 +42,31 @@ class RiskService(
     private val correlation: CorrelationContext,
     /** The assessment plugin's roadmap, through the core; absent when no plugin implements it (then nothing links). */
     private val roadmap: ObjectProvider<RoadmapActions>,
+    private val permissions: CurrentPermissions,
 ) {
     fun matrix(): RiskMatrixView = matrix.toView()
 
     @Transactional(readOnly = true)
     fun list(page: Int, pageSize: Int): RiskPageView {
+        requireReleased()
         val result = risks.findAllBy(PageRequest.of(page, pageSize, REGISTER_ORDER))
         return RiskPageView(result.content.map { it.toView(matrix) }, page, pageSize, result.totalElements)
     }
 
     @Transactional(readOnly = true)
-    fun get(id: UUID): RiskView = (risks.findOneById(id) ?: throw RiskNotFoundException()).toView(matrix)
+    fun get(id: UUID): RiskView {
+        requireReleased()
+        return (risks.findOneById(id) ?: throw RiskNotFoundException()).toView(matrix)
+    }
+
+    /**
+     * PRODUCT.md: the client sees the risks once the consultant validates the roadmap (alinha#240, decision D3). Whoever
+     * edits the register (the consultant) reads it while drafting; everyone else waits for the validation.
+     */
+    private fun requireReleased() {
+        if (permissions.has("risk", "edit")) return
+        if (roadmap.getIfAvailable()?.isValidated() != true) throw RegisterNotReleasedException()
+    }
 
     /**
      * Adds a risk, audits it and publishes [RiskRegistered], all in one transaction. [extraErrors] are checks made

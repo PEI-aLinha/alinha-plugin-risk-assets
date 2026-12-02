@@ -18,6 +18,7 @@ import pt.alinha.pluginapi.TenantId
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import pt.alinha.core.access.internal.AccessWebConfig
+import pt.alinha.core.access.internal.RegistryCurrentPermissions
 import pt.alinha.core.access.internal.RequiresPermissionInterceptor
 import pt.alinha.core.access.internal.RolePermissionRegistry
 import pt.alinha.core.access.internal.SecurityConfig
@@ -56,7 +57,8 @@ import pt.alinha.riskassets.internal.web.RiskProblems
 @EnableJpaRepositories(basePackages = ["pt.alinha.riskassets"])
 @Import(
     SecurityConfig::class, AccessWebConfig::class, RequiresPermissionInterceptor::class,
-    RolePermissionRegistry::class, PluginRegistry::class,
+    RolePermissionRegistry::class,
+    RegistryCurrentPermissions::class, PluginRegistry::class,
     TenantWebConfig::class, TenantResolutionInterceptor::class, JwtTenantContext::class,
     HibernateTenantResolver::class, CorrelationIdFilter::class, ScopedCorrelationContext::class,
     AuditActor::class, JpaAuditTrail::class,
@@ -154,12 +156,21 @@ class FakeRoadmap(private val tenants: TenantContext) : RoadmapActions {
 
     private val proposals = ConcurrentHashMap<TenantId, List<String>>()
     private val withoutRoadmap = ConcurrentHashMap.newKeySet<TenantId>()
+    private val notValidated = ConcurrentHashMap.newKeySet<TenantId>()
 
     fun reset(tenant: UUID) {
         actions.remove(TenantId(tenant))
         proposals.remove(TenantId(tenant))
         withoutRoadmap.remove(TenantId(tenant))
+        notValidated.remove(TenantId(tenant))
     }
+
+    /** [tenant]'s roadmap is still a draft: the client does not see the register yet. Validated by default. */
+    fun unvalidate(tenant: UUID) {
+        notValidated += TenantId(tenant)
+    }
+
+    override fun isValidated(): Boolean = tenants.current() !in notValidated
 
     /** [tenant] has no roadmap yet: proposals are refused. */
     fun removeRoadmap(tenant: UUID) {

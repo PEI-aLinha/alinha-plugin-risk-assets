@@ -149,6 +149,19 @@ class RiskRegisterIntegrationTest {
     }
 
     @Test
+    fun `the Designated Officer reads the register only after the roadmap is validated (alinha#240)`() {
+        val id = registeredId()
+        roadmap.unvalidate(tenant)
+
+        read(RISKS).andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("ROADMAP_NOT_VALIDATED") }
+        }
+        read("$RISKS/$id").andExpect { status { isConflict() } }
+        read(RISKS, role = "consultant").andExpect { status { isOk() } }
+    }
+
+    @Test
     fun `registering is audited and publishes RiskRegistered`() {
         val id = registeredId()
 
