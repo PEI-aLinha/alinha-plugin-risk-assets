@@ -1,0 +1,173 @@
+import { useState } from 'react'
+import { ApiError, errorMessage, fieldErrors, useHost } from '@alinha/plugin-sdk'
+import { Button, CriticalityBadge, Drawer, Modal, Note, Tabs, useToast, type TabDef } from '@alinha/ui'
+import { DiscardDialog } from '../risks/DiscardDialog'
+import type { Risk } from '../risks/types'
+import { AssetHistory } from './AssetHistory'
+import { AssetRisks } from './AssetRisks'
+import { AssetFields, FormShell } from './AssetForm'
+import {
+  emptyValues, isAssetField, toInput, toUpdate, validateAsset, valuesFromAsset, type AssetErrors, type AssetFormValues,
+} from './assetFormModel'
+import { serviceNames } from './filterState'
+import { useDeleteAsset, useSaveAsset } from './queries'
+import { ASSET_TYPE_LABEL, type Asset, type CriticalService } from './types'
+
+interface Props {
+  /** null with mode `new`. */
+  asset: Asset | null
+  mode: 'new' | 'view'
+  services: CriticalService[]
+  /** The register's risks; undefined without `risk:read`, and then there is no Riscos tab. */
+  risks?: Risk[]
+  area: 'client' | 'consultant'
+  onClose: () => void
+}
+
+const FORM_ID = 'asset-form'
+const CONFLICT = 'Alguém alterou este ativo entretanto. Feche e volte a abrir para ver a versão atual.'
+
+/** The server's answer to a save: messages next to fields, or one message for the whole form. */
+function serverErrors(error: unknown): { fields: AssetErrors; general: string | null } {
+  if (error instanceof ApiError && error.status === 409) return { fields: {}, general: CONFLICT }
+  const fields: AssetErrors = {}
+  const others: string[] = []
+  for (const [field, message] of Object.entries(fieldErrors(error))) {
+    if (isAssetField(field)) fields[field] = message
+    else others.push(message)
+  }
+  return { fields, general: others[0] ?? (Object.keys(fields).length === 0 ? errorMessage(error) : null) }
+}
+
+/**
+ * One asset: add it (`mode` new) or see, edit and remove it (prototype `AssetDrawer`). Who cannot edit sees the
+ * details read-only. Removing asks first: there is no restore, so no "Anular".
+ */
+export function AssetDrawer({ asset, mode, services, risks, area, onClose }: Props) {
+  const { can, organization } = useHost()
+  const toast = useToast()
+  const save = useSaveAsset()
+  const remove = useDeleteAsset()
+  const editable = mode === 'new' ? can('asset', 'create') : can('asset', 'edit')
+  const [initial] = useState<AssetFormValues>(() => (asset ? valuesFromAsset(asset) : emptyValues()))
+  const [values, setValues] = useState(initial)
+  const [errors, setErrors] = useState<AssetErrors>({})
+  const [general, setGeneral] = useState<string | null>(null)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [confirmRemove, setConfirmRemove] = useState(false)
+  const dirty = editable && JSON.stringify(values) !== JSON.stringify(initial)
+  const requestClose = () => (dirty ? setConfirmDiscard(true) : onClose())
+
+  const change = (next: AssetFormValues) => {
+    setValues(next)
+    setGeneral(null)
+  }
+
+  const submit = () => {
+    const own = validateAsset(values)
+    setErrors(own)
+    setGeneral(null)
+    if (Object.keys(own).length > 0) return
+    save.mutate({ id: asset?.id, body: asset ? toUpdate(values, asset.version) : toInput(values) }, {
+      onSuccess: (saved) => {
+        toast.show(mode === 'new' ? `Ativo "${saved.name}" registado` : 'Alterações guardadas')
+        onClose()
+      },
+      onError: (error) => {
+        const server = serverErrors(error)
+        setErrors(server.fields)
+        setGeneral(server.general)
+      },
+    })
+  }
+
+  const doRemove = () => {
+    if (!asset) return
+    // mutateAsync: closing the drawer unmounts it, and mutate() callbacks would be dropped.
+    remove.mutateAsync(asset.id)
+      .then(() => {
+        toast.show(`"${asset.name}" removido`, 'info')
+        onClose()
+      })
+      .catch((e: unknown) => {
+        setConfirmRemove(false)
+        toast.show(errorMessage(e), 'error')
+      })
+  }
+
+  const dialogs = (
+    <>
+      <DiscardDialog open={confirmDiscard} what={mode === 'new' ? 'o novo ativo' : 'as alterações'}
+        onKeep={() => setConfirmDiscard(false)} onDiscard={() => { setConfirmDiscard(false); onClose() }} />
+      <Modal open={confirmRemove} onOpenChange={(o) => !o && setConfirmRemove(false)} title="Remover este ativo?"
+        description="Sai do inventário e da Lista de Ativos. Os riscos registados sobre ele ficam sem ativo."
+        footer={(
+          <>
+            <Button variant="secondary" onClick={() => setConfirmRemove(false)}>Cancelar</Button>
+            <Button variant="danger" loading={remove.isPending} onClick={doRemove}>Remover</Button>
+          </>
+        )} />
+    </>
+  )
+
+  const form = (
+    <FormShell id={FORM_ID} onSubmit={submit}>
+      {general && <Note className="mb-4">{general}</Note>}
+      <AssetFields id="asset" values={values} onChange={change} services={services} errors={errors} />
+    </FormShell>
+  )
+
+  if (mode === 'new') {
+    return (
+      <>
+        {dialogs}
+        <Drawer open onOpenChange={(o) => !o && requestClose()} eyebrow="Inventário de ativos" title="Adicionar ativo"
+          description="Registe um sistema, equipamento ou serviço de que a empresa depende."
+          footer={<><Button variant="secondary" onClick={requestClose}>Cancelar</Button><Button type="submit" form={FORM_ID} loading={save.isPending}>Guardar ativo</Button></>}>
+          {form}
+        </Drawer>
+      </>
+    )
+  }
+  if (!asset) return null
+
+  const tabs: TabDef[] = [{ value: 'detail', label: 'Detalhe', content: editable ? form : <ReadOnlyDetail asset={asset} services={services} /> }]
+  if (risks) {
+    tabs.push({
+      value: 'risks', label: 'Riscos', count: risks.filter((r) => r.assetId === asset.id).length,
+      content: <AssetRisks assetId={asset.id} risks={risks} area={area} orgSlug={organization?.slug ?? ''} canRegister={can('risk', 'edit')} />,
+    })
+  }
+  if (can('audit')) tabs.push({ value: 'history', label: 'Histórico', content: <AssetHistory assetId={asset.id} /> })
+
+  return (
+    <>
+      {dialogs}
+      <Drawer open onOpenChange={(o) => !o && requestClose()} eyebrow={`${ASSET_TYPE_LABEL[asset.type]} · ${serviceNames(asset, services)}`}
+        title={asset.name} chip={<CriticalityBadge level={asset.criticality} />}
+        footer={editable ? (
+          <>
+            {can('asset', 'delete') && <Button variant="ghost" className="mr-auto max-sm:mr-0" onClick={() => setConfirmRemove(true)}>Remover</Button>}
+            <Button variant="secondary" onClick={requestClose}>Cancelar</Button>
+            <Button type="submit" form={FORM_ID} loading={save.isPending}>Guardar alterações</Button>
+          </>
+        ) : undefined}>
+        <Tabs tabs={tabs} />
+      </Drawer>
+    </>
+  )
+}
+
+function ReadOnlyDetail({ asset, services }: { asset: Asset; services: CriticalService[] }) {
+  const rows: Array<[string, string]> = [
+    ['Tipo', ASSET_TYPE_LABEL[asset.type]],
+    ['Serviço crítico', serviceNames(asset, services)],
+    ['Responsável', asset.owner],
+    ['Descrição', asset.description ?? '—'],
+  ]
+  return (
+    <dl className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-3 text-[0.9375rem]">
+      {rows.map(([k, v]) => <div key={k} className="contents"><dt className="text-ink-soft">{k}</dt><dd className="font-semibold">{v}</dd></div>)}
+    </dl>
+  )
+}

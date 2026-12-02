@@ -1,40 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
 import { useApiMutation, useApiQuery, useHost } from '@alinha/plugin-sdk'
-import { KEYS, type Asset, type Risk, type RiskInput, type RiskMatrixConfig, type RiskOwner, type RiskUpdate } from './types'
-
-/** The API's largest page (ADR 0003). */
-export const PAGE_SIZE = 100
-
-type Page<T> = { items: T[]; total: number }
-
-/** Reads every page of a list, in the server's order. The heat map and the most severe risk need all of them. */
-async function allPages<T>(api: ReturnType<typeof useHost>['api'], path: string, signal: AbortSignal): Promise<T[]> {
-  const items: T[] = []
-  for (let page = 0; ; page++) {
-    const result = await api<Page<T>>(`${path}?page=${page}&pageSize=${PAGE_SIZE}`, { signal })
-    items.push(...result.items)
-    if (result.items.length === 0 || items.length >= result.total) return items
-  }
-}
+import { allPages } from '../allPages'
+import { KEYS, type Risk, type RiskInput, type RiskMatrixConfig, type RiskOwner, type RiskUpdate } from './types'
 
 /** The register, highest score first (the server's order; the UI never sorts or computes levels again). */
-export function useAllRisks() {
+export function useAllRisks(enabled = true) {
   const { api } = useHost()
   return useQuery<Risk[]>({
     queryKey: [...KEYS.risks, 'all'],
     queryFn: ({ signal }) => allPages<Risk>(api, '/risk-assets/risks', signal),
-  })
-}
-
-/** This organization's assets (the server filters by tenant), to choose the asset at risk and show its name. */
-export function useAllAssets(enabled = true) {
-  const { api } = useHost()
-  return useQuery<Asset[]>({
-    queryKey: [...KEYS.assets, 'all'],
-    queryFn: ({ signal }) => allPages<Asset>(api, '/risk-assets/assets', signal),
     enabled,
   })
 }
+
+/** This organization's assets: the inventory's query, shared so both pages read one cache entry. */
+export { useAllAssets } from '../assets/queries'
 
 export const useRiskMatrix = () =>
   useApiQuery<RiskMatrixConfig>(KEYS.matrix, '/risk-assets/risk-matrix', { staleTime: Infinity })
