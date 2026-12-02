@@ -116,4 +116,44 @@ class RiskValidatorTest {
         val many = List(LINKED_ACTIONS_MAX + 1) { UUID.randomUUID() }
         assertThat(errorsOf(valid.copy(treatment = "mitigate", actionIds = many))).containsExactly("actionIds")
     }
+
+    private fun stored(input: RiskInput) = (RiskValidator.validate(input, matrix) as Validation.Valid).value
+
+    private fun errorsOf(input: RiskInput, stored: RiskData?) =
+        (RiskValidator.validate(input, matrix, stored = stored) as? Validation.Invalid)?.errors?.map { it.field }.orEmpty()
+
+    @Test
+    fun `a risk mitigated before actions were required keeps its treatment without links (alinha#239)`() {
+        val legacy = stored(valid).copy(treatment = RiskTreatment.MITIGATE, actionIds = emptySet())
+
+        assertThat(errorsOf(valid.copy(treatment = "mitigate", plainLanguage = "Outra frase"), legacy)).isEmpty()
+    }
+
+    @Test
+    fun `a mitigated risk cannot drop its last link`() {
+        val linked = stored(valid).copy(treatment = RiskTreatment.MITIGATE, actionIds = setOf(UUID.randomUUID()))
+
+        assertThat(errorsOf(valid.copy(treatment = "mitigate"), linked)).containsExactly("actionIds")
+    }
+
+    @Test
+    fun `changing the treatment to mitigate needs a link, even on an old risk`() {
+        assertThat(errorsOf(valid.copy(treatment = "mitigate"), stored(valid))).containsExactly("actionIds")
+    }
+
+    @Test
+    fun `the threat needs 5 characters and an acceptance justification 10, as in the prototype`() {
+        assertThat(errorsOf(valid.copy(threat = " Fogo ", treatment = "accept", acceptanceJustification = "Caro dema"), null))
+            .containsExactly("threat", "acceptanceJustification")
+        assertThat(errorsOf(valid.copy(threat = "Fogos", treatment = "accept", acceptanceJustification = "Caro demais"), null)).isEmpty()
+    }
+
+    @Test
+    fun `shorter texts saved before the minimum stay valid while unchanged`() {
+        val old = stored(valid).copy(threat = "Fogo", treatment = RiskTreatment.ACCEPT, acceptanceJustification = "Caro")
+        val unchanged = valid.copy(threat = "Fogo", treatment = "accept", acceptanceJustification = "Caro", impact = 3)
+
+        assertThat(errorsOf(unchanged, old)).isEmpty()
+        assertThat(errorsOf(unchanged.copy(threat = "Gelo"), old)).containsExactly("threat")
+    }
 }

@@ -39,7 +39,10 @@ data class RiskData(
     val score: Int get() = likelihood * impact
 }
 
+/** Minimums as in the prototype; a text saved before them stays valid while it is not changed. */
+const val THREAT_MIN = 5
 const val THREAT_MAX = 200
+const val ACCEPTANCE_JUSTIFICATION_MIN = 10
 const val VULNERABILITY_MAX = 500
 const val ACCEPTANCE_JUSTIFICATION_MAX = 1000
 const val PLAIN_LANGUAGE_MAX = 300
@@ -62,6 +65,8 @@ object RiskValidator {
         val threat = input.threat?.trim().orEmpty()
         when {
             threat.isEmpty() -> errors += FieldError("threat", "Descreva o que pode acontecer.")
+            threat.length < THREAT_MIN && threat != stored?.threat ->
+                errors += FieldError("threat", "Descreva a ameaça com pelo menos $THREAT_MIN caracteres.")
             threat.length > THREAT_MAX -> errors += FieldError("threat", "Use no máximo $THREAT_MAX caracteres.")
         }
 
@@ -92,6 +97,12 @@ object RiskValidator {
         when {
             treatment == RiskTreatment.ACCEPT && justification == null ->
                 errors += FieldError("acceptanceJustification", "Explique porque é que a empresa aceita este risco.")
+            justification != null && justification.length < ACCEPTANCE_JUSTIFICATION_MIN &&
+                justification != stored?.acceptanceJustification ->
+                errors += FieldError(
+                    "acceptanceJustification",
+                    "Explique com pelo menos $ACCEPTANCE_JUSTIFICATION_MIN caracteres porque é que a empresa aceita este risco.",
+                )
             justification != null && justification.length > ACCEPTANCE_JUSTIFICATION_MAX ->
                 errors += FieldError("acceptanceJustification", "Use no máximo $ACCEPTANCE_JUSTIFICATION_MAX caracteres.")
         }
@@ -102,8 +113,11 @@ object RiskValidator {
         }
 
         val actionIds = input.actionIds.orEmpty().toSet()
+        // A risk mitigated before links were required (alinha#239) keeps its treatment until someone links an action;
+        // dropping the last link of a linked risk, or choosing "mitigar" now, still needs one.
+        val unlinkedLegacy = stored?.treatment == RiskTreatment.MITIGATE && stored.actionIds.isEmpty()
         when {
-            treatment == RiskTreatment.MITIGATE && actionIds.isEmpty() ->
+            treatment == RiskTreatment.MITIGATE && actionIds.isEmpty() && !unlinkedLegacy ->
                 errors += FieldError("actionIds", "Para mitigar, ligue pelo menos uma ação do roadmap (ou proponha uma nova).")
             treatment != RiskTreatment.MITIGATE && actionIds.isNotEmpty() ->
                 errors += FieldError("actionIds", "Só se ligam ações do roadmap a riscos a mitigar.")

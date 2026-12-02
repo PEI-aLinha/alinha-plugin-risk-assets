@@ -148,16 +148,16 @@ class RiskRegisterIntegrationTest {
 
     @Test
     fun `the register lists the highest score first`() {
-        registeredId(riskBody(threat = "Baixo", likelihood = 1, impact = 1))
-        registeredId(riskBody(threat = "Alto", likelihood = 3, impact = 3))
-        registeredId(riskBody(threat = "Médio", likelihood = 2, impact = 2))
+        registeredId(riskBody(threat = "Risco baixo", likelihood = 1, impact = 1))
+        registeredId(riskBody(threat = "Risco alto", likelihood = 3, impact = 3))
+        registeredId(riskBody(threat = "Risco médio", likelihood = 2, impact = 2))
 
         read("$RISKS?pageSize=2").andExpect {
             status { isOk() }
             jsonPath("$.total") { value(3) }
             jsonPath("$.items.length()") { value(2) }
-            jsonPath("$.items[0].threat") { value("Alto") }
-            jsonPath("$.items[1].threat") { value("Médio") }
+            jsonPath("$.items[0].threat") { value("Risco alto") }
+            jsonPath("$.items[1].threat") { value("Risco médio") }
         }
     }
 
