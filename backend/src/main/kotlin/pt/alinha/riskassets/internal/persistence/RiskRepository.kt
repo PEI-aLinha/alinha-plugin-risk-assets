@@ -15,4 +15,7 @@ interface RiskRepository : Repository<RiskEntity, UUID> {
     fun findOneById(id: UUID): RiskEntity?
 
     fun findAllBy(pageable: Pageable): Page<RiskEntity>
+
+    /** The risks that point at an asset, to clear the link before the asset is deleted. */
+    fun findAllByAssetId(assetId: UUID): List<RiskEntity>
 }

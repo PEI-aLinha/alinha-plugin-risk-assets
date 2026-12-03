@@ -59,6 +59,12 @@ class RiskEntity(
     fun toData() =
         RiskData(assetId, threat, vulnerability, likelihood, impact, treatment, ownerId, acceptanceJustification, plainLanguage)
 
+    /** The linked asset is being deleted: the risk stays, without the link. */
+    fun unlinkAsset(at: Instant) {
+        assetId = null
+        updatedAt = at
+    }
+
     /** Applies [risk] and returns the names of the fields that changed (for the audit trail, no values). */
     fun update(risk: RiskData, at: Instant): List<String> {
         val before = toData()

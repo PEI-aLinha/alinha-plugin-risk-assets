@@ -16,6 +16,7 @@ import pt.alinha.riskassets.internal.domain.RiskInput
 import pt.alinha.riskassets.internal.domain.RiskMatrix
 import pt.alinha.riskassets.internal.domain.RiskValidator
 import pt.alinha.riskassets.internal.domain.Validation
+import pt.alinha.riskassets.internal.persistence.AssetRepository
 import pt.alinha.riskassets.internal.persistence.RiskEntity
 import pt.alinha.riskassets.internal.persistence.RiskRepository
 import java.time.Instant
@@ -31,6 +32,7 @@ private val REGISTER_ORDER = Sort.by(Sort.Order.desc("score"), Sort.Order.desc("
 @EnableConfigurationProperties(RiskMatrix::class)
 class RiskService(
     private val risks: RiskRepository,
+    private val assets: AssetRepository,
     private val matrix: RiskMatrix,
     private val audit: AuditTrail,
     private val events: ApplicationEventPublisher,
@@ -100,8 +102,20 @@ class RiskService(
     }
 
     private fun validated(input: RiskInput, extraErrors: List<FieldError> = emptyList(), stored: RiskData? = null): RiskData =
-        when (val result = RiskValidator.validate(input, matrix, extraErrors, stored)) {
+        when (val result = RiskValidator.validate(input, matrix, extraErrors + assetErrors(input.assetId), stored)) {
             is Validation.Valid -> result.value
             is Validation.Invalid -> throw InvalidRiskException(result.errors)
+        }
+
+    /**
+     * The tenant-filtered load is the check: another organization's asset is as unknown as a deleted one (alinha#238).
+     * The asset stays locked until the write commits, so it cannot be deleted between this check and the insert; the
+     * table's key (tenant_id, asset_id) is the safety net.
+     */
+    private fun assetErrors(assetId: UUID?): List<FieldError> =
+        if (assetId == null || assets.findSharedById(assetId) != null) {
+            emptyList()
+        } else {
+            listOf(FieldError("assetId", "Este ativo não existe ou foi apagado. Escolha outro ativo."))
         }
 }

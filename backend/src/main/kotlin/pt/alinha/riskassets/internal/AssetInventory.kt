@@ -22,6 +22,7 @@ import pt.alinha.riskassets.internal.persistence.AssetEntity
 import pt.alinha.riskassets.internal.persistence.AssetRepository
 import pt.alinha.riskassets.internal.persistence.CriticalServiceEntity
 import pt.alinha.riskassets.internal.persistence.CriticalServiceRepository
+import pt.alinha.riskassets.internal.persistence.RiskRepository
 import java.time.Instant
 import java.util.UUID
 
@@ -35,6 +36,7 @@ data class AssetFilter(val type: AssetType? = null, val criticality: Criticality
 class AssetInventory(
     private val assets: AssetRepository,
     private val services: CriticalServiceRepository,
+    private val risks: RiskRepository,
     private val audit: AuditTrail,
     private val tenants: TenantContext,
     private val correlation: CorrelationContext,
@@ -94,7 +96,15 @@ class AssetInventory(
 
     @Transactional
     fun delete(id: UUID) {
-        val entity = assets.findOneById(id) ?: throw AssetNotFoundException()
+        // Locked before the risks are read: a risk write linking this asset either committed already (and is in the
+        // list below) or waits and then gets a 422, so the key never drops an unaudited link.
+        val entity = assets.findLockedById(id) ?: throw AssetNotFoundException()
+        // The risks stay, without the link; each change is audited like any other risk update (alinha#238).
+        val now = Instant.now()
+        for (risk in risks.findAllByAssetId(id)) {
+            risk.unlinkAsset(now)
+            audit.record("risk.updated", RISK_ENTITY_TYPE, risk.id.toString(), mapOf("changed" to listOf("assetId"), "cause" to "asset.deleted"))
+        }
         assets.delete(entity)
         audit.record("asset.deleted", ASSET_ENTITY_TYPE, id.toString(), emptyMap())
     }
