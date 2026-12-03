@@ -158,6 +158,7 @@ class RiskRegisterIntegrationTest {
         assertThat(roadmap.proposed(tenant)).isEmpty()
         assertThat(jdbc.queryForObject("select count(*) from riskassets.risk where tenant_id = ?", Long::class.java, tenant))
             .isZero()
+        assertThat(audit("risk.registered")).isEmpty()
 
         // Linking existing actions is a change to the risk only: risk:edit is enough.
         register(riskBody(treatment = "mitigate", actionIds = listOf(roadmap.add(tenant)))).andExpect { status { isCreated() } }
