@@ -23,7 +23,7 @@ class RiskRegisterReleaseTest {
     private val noRoadmap = mock(ObjectProvider::class.java) as ObjectProvider<RoadmapActions>
 
     private val readOnly = object : Permissions {
-        override fun has(resource: String, action: String) = action == "read"
+        override fun has(resource: String, action: String) = action != "read-draft"
     }
 
     private val service = RiskService(
@@ -32,7 +32,7 @@ class RiskRegisterReleaseTest {
     )
 
     @Test
-    fun `without a roadmap implementation a reader gets neither the register nor one risk`() {
+    fun `without a roadmap implementation a caller with every permission but read-draft gets neither the register nor one risk`() {
         assertThatThrownBy { service.list(0, 20) }.isInstanceOf(RegisterNotReleasedException::class.java)
         assertThatThrownBy { service.get(UUID.randomUUID()) }.isInstanceOf(RegisterNotReleasedException::class.java)
         verifyNoInteractions(risks)

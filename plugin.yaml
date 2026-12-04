@@ -17,6 +17,7 @@ permissions:      # RBAC resources; role mapping lives in RiskAssetsPlugin.kt
   - critical-service:edit     # responsible
   - critical-service:delete   # responsible
   - risk:read                 # consultant, responsible
+  - risk:read-draft           # consultant: before the roadmap is validated
   - risk:edit                 # consultant
 nav:              # menu entries; GET /api/plugins shows each one only to roles with its permission
   - label: "Ativos"

@@ -60,11 +60,12 @@ class RiskService(
     }
 
     /**
-     * PRODUCT.md: the client sees the risks once the consultant validates the roadmap (alinha#240, decision D3). Whoever
-     * edits the register (the consultant) reads it while drafting; everyone else waits for the validation.
+     * PRODUCT.md: the client sees the risks once the consultant validates the roadmap (alinha#240, decision D3). Only
+     * `risk:read-draft` (the consultant) reads it before that. A permission of its own, so granting a client role
+     * `risk:edit` later does not also open the draft.
      */
     private fun requireReleased() {
-        if (permissions.has("risk", "edit")) return
+        if (permissions.has("risk", "read-draft")) return
         if (roadmap.getIfAvailable()?.isValidated() != true) throw RegisterNotReleasedException()
     }
 
