@@ -112,6 +112,20 @@ class InventoryExportTest {
     }
 
     @Test
+    fun `a description with a separator, a line break, quotes or a formula stays in its own cell`() {
+        val token = bearer("responsible", UUID.randomUUID())
+        mvc.createAsset(token, name = "Portátil", description = "Linha 1\nLinha 2; com \"aspas\"")
+        mvc.createAsset(token, name = "Router", description = "=SOMA(A1:A9)")
+
+        val assets = rows(exportAs(token)).drop(1)
+
+        assertThat(assets).containsExactly(
+            "\"Ativo\";\"Portátil\";\"Servidor\";\"Linha 1\nLinha 2; com \"\"aspas\"\"\";\"Rui\";\"Alta\";\"\"",
+            "\"Ativo\";\"Router\";\"Servidor\";\"'=SOMA(A1:A9)\";\"Rui\";\"Alta\";\"\"",
+        )
+    }
+
+    @Test
     fun `an empty inventory is the header row only`() {
         assertThat(rows(exportAs(bearer("responsible", UUID.randomUUID())))).hasSize(1)
     }
