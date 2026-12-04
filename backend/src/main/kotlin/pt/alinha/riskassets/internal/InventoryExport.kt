@@ -21,11 +21,11 @@ class InventoryExport(
     @Transactional(readOnly = true)
     fun csv(): String {
         val serviceRows = services.findAllByOrderByNameAscIdAsc().map { s ->
-            listOf(SERVICE, s.name, "", s.description.orEmpty(), s.owner, CRITICALITY.getValue(s.criticality), "")
+            listOf(SERVICE, s.name, "", s.description.orEmpty(), s.owner, criticalityLabel(s.criticality), "")
         }
         val assetRows = assets.findAllByOrderByNameAscIdAsc().map { a ->
             val supported = a.services.sortedWith(compareBy({ it.name }, { it.id })).joinToString(", ") { it.name }
-            listOf(ASSET, a.name, TYPE.getValue(a.type), a.description.orEmpty(), a.owner, CRITICALITY.getValue(a.criticality), supported)
+            listOf(ASSET, a.name, typeLabel(a.type), a.description.orEmpty(), a.owner, criticalityLabel(a.criticality), supported)
         }
         return (listOf(HEADER) + serviceRows + assetRows).joinToString(ROW_SEPARATOR) { row -> row.joinToString(";", transform = ::csvCell) }
     }
@@ -40,19 +40,25 @@ class InventoryExport(
             "Tipo de registo", "Nome", "Categoria", "Descrição", "Responsável", "Criticidade", "Serviços críticos suportados",
         )
 
-        private val CRITICALITY = mapOf(Criticality.LOW to "Baixa", Criticality.MEDIUM to "Média", Criticality.HIGH to "Alta")
+        /** Exhaustive on purpose: a new criticality without a Portuguese label does not compile. */
+        internal fun criticalityLabel(criticality: Criticality): String = when (criticality) {
+            Criticality.LOW -> "Baixa"
+            Criticality.MEDIUM -> "Média"
+            Criticality.HIGH -> "Alta"
+        }
 
-        private val TYPE = mapOf(
-            AssetType.SERVER to "Servidor",
-            AssetType.NETWORK to "Rede",
-            AssetType.APPLICATION to "Aplicação",
-            AssetType.DATABASE to "Base de dados",
-            AssetType.EQUIPMENT to "Equipamento",
-            AssetType.CLOUD_SERVICE to "Serviço na nuvem",
-            AssetType.STORAGE to "Armazenamento",
-            AssetType.OT_SYSTEM to "Sistema industrial (OT)",
-            AssetType.OTHER to "Outro",
-        )
+        /** Exhaustive on purpose: a new asset type without a Portuguese label does not compile. */
+        internal fun typeLabel(type: AssetType): String = when (type) {
+            AssetType.SERVER -> "Servidor"
+            AssetType.NETWORK -> "Rede"
+            AssetType.APPLICATION -> "Aplicação"
+            AssetType.DATABASE -> "Base de dados"
+            AssetType.EQUIPMENT -> "Equipamento"
+            AssetType.CLOUD_SERVICE -> "Serviço na nuvem"
+            AssetType.STORAGE -> "Armazenamento"
+            AssetType.OT_SYSTEM -> "Sistema industrial (OT)"
+            AssetType.OTHER -> "Outro"
+        }
 
         /** Characters that make a spreadsheet read a cell as a formula (OWASP CSV injection). */
         private val FORMULA_START = setOf('=', '+', '-', '@', '\t', '\r')
