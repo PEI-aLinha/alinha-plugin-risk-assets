@@ -20,11 +20,15 @@ class InventoryExport(
 ) {
     @Transactional(readOnly = true)
     fun csv(): String {
-        val serviceRows = services.findAllByOrderByNameAscIdAsc().map { s ->
+        val serviceList = services.findAllByOrderByNameAscIdAsc()
+        val serviceRows = serviceList.map { s ->
             listOf(SERVICE, s.name, "", s.description.orEmpty(), s.owner, criticalityLabel(s.criticality), "")
         }
+        // The supported services follow the service rows' order (the database's collation), not Kotlin's String order,
+        // so "Águas" comes before "Zona" in both places.
+        val position = serviceList.withIndex().associate { (index, s) -> s.id to index }
         val assetRows = assets.findAllByOrderByNameAscIdAsc().map { a ->
-            val supported = a.services.sortedWith(compareBy({ it.name }, { it.id })).joinToString(", ") { it.name }
+            val supported = a.services.sortedBy { position[it.id] ?: Int.MAX_VALUE }.joinToString(", ") { it.name }
             listOf(ASSET, a.name, typeLabel(a.type), a.description.orEmpty(), a.owner, criticalityLabel(a.criticality), supported)
         }
         return (listOf(HEADER) + serviceRows + assetRows).joinToString(ROW_SEPARATOR) { row -> row.joinToString(";", transform = ::csvCell) }

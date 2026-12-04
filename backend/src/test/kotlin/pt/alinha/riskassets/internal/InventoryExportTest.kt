@@ -98,6 +98,20 @@ class InventoryExportTest {
     }
 
     @Test
+    fun `the supported services follow the order of the service rows`() {
+        val token = bearer("responsible", UUID.randomUUID())
+        val zona = mvc.createService(token, name = "Zona industrial")
+        val aguas = mvc.createService(token, name = "Águas")
+        mvc.createAsset(token, name = "Servidor ERP", serviceIds = listOf(zona, aguas))
+
+        val rows = rows(exportAs(token))
+        val serviceOrder = rows.filter { it.startsWith("\"Serviço crítico\"") }.map { it.split(";")[1].trim('"') }
+        val supported = rows.single { it.startsWith("\"Ativo\"") }.split(";")[6].trim('"')
+
+        assertThat(supported).isEqualTo(serviceOrder.joinToString(", "))
+    }
+
+    @Test
     fun `an empty inventory is the header row only`() {
         assertThat(rows(exportAs(bearer("responsible", UUID.randomUUID())))).hasSize(1)
     }
