@@ -68,6 +68,7 @@ class RiskRegisterIntegrationTest {
     @Autowired private lateinit var repository: RiskRepository
     @Autowired private lateinit var tenants: TenantContext
     @Autowired private lateinit var roadmap: FakeRoadmap
+    @Autowired private lateinit var permissions: FakePermissions
 
     private lateinit var tenant: UUID
 
@@ -165,6 +166,21 @@ class RiskRegisterIntegrationTest {
 
         read(RISKS).andExpect { status { isOk() } }
         read("$RISKS/$id").andExpect { status { isOk() } }
+    }
+
+    @Test
+    fun `proposing an action needs roadmap edit, not only risk edit`() {
+        permissions.withoutRoadmapEdit(tenant)
+
+        register(riskBody(treatment = "mitigate", proposedActions = listOf("Separar as cópias de segurança")))
+            .andExpect { status { isForbidden() } }
+        assertThat(roadmap.proposed(tenant)).isEmpty()
+        assertThat(jdbc.queryForObject("select count(*) from riskassets.risk where tenant_id = ?", Long::class.java, tenant))
+            .isZero()
+        assertThat(audit("risk.registered")).isEmpty()
+
+        // Linking existing actions is a change to the risk only: risk:edit is enough.
+        register(riskBody(treatment = "mitigate", actionIds = listOf(roadmap.add(tenant)))).andExpect { status { isCreated() } }
     }
 
     @Test

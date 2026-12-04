@@ -13,6 +13,9 @@ import java.util.UUID
  * It is not held back until the roadmap is validated (alinha#240): its reader, the roadmap ranking, is shown only to
  * the consultant while drafting. A caller that shows any of it to the client must check
  * [pt.alinha.core.compliance.RoadmapActions.isValidated] first.
+ *
+ * No method checks a permission: it is for server code only, and a caller that returns any of it to a user must
+ * require its own permission first.
  */
 interface RiskAssetsApi {
 

@@ -6,7 +6,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.verifyNoInteractions
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.context.ApplicationEventPublisher
-import pt.alinha.core.access.CurrentPermissions
+import pt.alinha.core.access.Permissions
 import pt.alinha.core.audit.AuditTrail
 import pt.alinha.core.compliance.RoadmapActions
 import pt.alinha.core.tenant.CorrelationContext
@@ -22,7 +22,7 @@ class RiskRegisterReleaseTest {
     @Suppress("UNCHECKED_CAST")
     private val noRoadmap = mock(ObjectProvider::class.java) as ObjectProvider<RoadmapActions>
 
-    private val readOnly = object : CurrentPermissions {
+    private val readOnly = object : Permissions {
         override fun has(resource: String, action: String) = action == "read"
     }
 

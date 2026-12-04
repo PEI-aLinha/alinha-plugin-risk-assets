@@ -3,6 +3,7 @@ package pt.alinha.riskassets.internal.persistence
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.repository.Repository
+import pt.alinha.riskassets.internal.domain.RiskTreatment
 import java.util.UUID
 
 /**
@@ -18,4 +19,7 @@ interface RiskRepository : Repository<RiskEntity, UUID> {
 
     /** The whole register of the current tenant, for the public API (a few dozen risks per organization). */
     fun findAllByOrderByIdAsc(): List<RiskEntity>
+
+    /** The current tenant's risks with [treatment], for the public API. */
+    fun findAllByTreatmentOrderByIdAsc(treatment: RiskTreatment): List<RiskEntity>
 }

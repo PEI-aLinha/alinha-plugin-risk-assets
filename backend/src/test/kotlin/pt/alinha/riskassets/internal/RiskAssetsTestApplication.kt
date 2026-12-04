@@ -17,8 +17,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer
 import pt.alinha.pluginapi.TenantId
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import pt.alinha.core.access.Permissions
 import pt.alinha.core.access.internal.AccessWebConfig
-import pt.alinha.core.access.internal.RegistryCurrentPermissions
 import pt.alinha.core.access.internal.RequiresPermissionInterceptor
 import pt.alinha.core.access.internal.RolePermissionRegistry
 import pt.alinha.core.access.internal.SecurityConfig
@@ -57,8 +57,7 @@ import pt.alinha.riskassets.internal.web.RiskProblems
 @EnableJpaRepositories(basePackages = ["pt.alinha.riskassets"])
 @Import(
     SecurityConfig::class, AccessWebConfig::class, RequiresPermissionInterceptor::class,
-    RolePermissionRegistry::class,
-    RegistryCurrentPermissions::class, PluginRegistry::class,
+    RolePermissionRegistry::class, PluginRegistry::class,
     TenantWebConfig::class, TenantResolutionInterceptor::class, JwtTenantContext::class,
     HibernateTenantResolver::class, CorrelationIdFilter::class, ScopedCorrelationContext::class,
     AuditActor::class, JpaAuditTrail::class,
@@ -74,6 +73,10 @@ class RiskAssetsTestApplication {
 
     @Bean
     fun fakeRoadmap(tenants: TenantContext) = FakeRoadmap(tenants)
+
+    @Bean
+    @Primary
+    fun fakePermissions(registry: RolePermissionRegistry, tenants: TenantContext) = FakePermissions(registry, tenants)
 
     @Bean
     @Primary
@@ -196,4 +199,24 @@ class FakeRoadmap(private val tenants: TenantContext) : RoadmapActions {
         proposals.merge(tenant, listOf(title)) { a, b -> a + b }
         return action
     }
+}
+
+/**
+ * The core's permission check, plus `roadmap:edit`, which the assessment plugin declares and is not here: as in the
+ * application, whoever may edit risks (the consultant) may edit the roadmap, unless a test takes it away with
+ * [withoutRoadmapEdit] to cover a role that would have `risk:edit` only.
+ */
+class FakePermissions(private val registry: RolePermissionRegistry, private val tenants: TenantContext) : Permissions {
+    private val denied = ConcurrentHashMap.newKeySet<TenantId>()
+
+    fun withoutRoadmapEdit(tenant: UUID) {
+        denied += TenantId(tenant)
+    }
+
+    override fun has(resource: String, action: String): Boolean =
+        if (resource == "roadmap" && action == "edit") {
+            tenants.current() !in denied && registry.has("risk", "edit")
+        } else {
+            registry.has(resource, action)
+        }
 }
