@@ -5,7 +5,7 @@ import pt.alinha.core.tenant.TenantMembership
 import pt.alinha.riskassets.internal.domain.FieldError
 import java.util.UUID
 
-/** Someone who may be responsible for a risk (`RiskOwner` in the contract): only an id and a name to show. */
+/** Someone who may be responsible for a risk (`RiskOwner` in the contract): only an id and a name, never the email. */
 data class RiskOwnerView(val id: UUID, val name: String)
 
 private const val NO_NAME = "Sem nome"
@@ -23,7 +23,7 @@ class RiskOwners(private val membership: TenantMembership) {
 
     /** Designated Officer first, then by name (the core's order). Accounts whose `sub` is not a UUID are left out. */
     fun owners(): List<RiskOwnerView> = membership.members().mapNotNull { member ->
-        member.subject.toUuidOrNull()?.let { RiskOwnerView(it, member.name ?: member.email ?: NO_NAME) }
+        member.subject.toUuidOrNull()?.let { RiskOwnerView(it, member.name ?: NO_NAME) }
     }
 
     /**

@@ -21,13 +21,13 @@ export default definePlugin({
   name: 'Risk & Assets',
   routes: {
     client: [
-      { path: 'assets', handle: { title: 'Ativos' }, Component: RiskAssetsPage },
+      { path: 'assets', handle: { title: 'Ativos', resource: 'asset' }, Component: RiskAssetsPage },
       risks,
     ],
     consultant: [risks],
   },
   nav: [
-    { label: 'Ativos', path: 'assets', area: 'client', icon: Boxes, order: 50 },
+    { label: 'Ativos', path: 'assets', area: 'client', icon: Boxes, resource: 'asset', order: 50 },
     { label: 'Riscos', path: 'risks', area: 'client', icon: ShieldAlert, resource: 'risk', order: 55 },
     { label: 'Riscos', path: 'risks', area: 'consultant', icon: ShieldAlert, resource: 'risk', order: 55 },
   ],
