@@ -41,7 +41,7 @@ class RiskAssetsApiService(
             .mapValues { (_, levels) -> levels.max() }
 
     /** Only a risk being mitigated counts: links exist only then, and older rows may not have been cleared. */
-    private fun mitigated() = risks.findAllByOrderByIdAsc().filter { it.treatment == RiskTreatment.MITIGATE }
+    private fun mitigated() = risks.findAllByTreatmentOrderByIdAsc(RiskTreatment.MITIGATE)
 
     private fun RiskEntity.level(): RiskLevel = when (matrix.levelOf(score)) {
         MatrixLevel.LOW -> RiskLevel.LOW

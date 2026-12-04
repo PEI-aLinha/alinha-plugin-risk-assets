@@ -9,6 +9,9 @@ import java.util.UUID
  * Every method reads the current tenant's register ([pt.alinha.core.tenant.TenantContext]; use `runAs` outside a
  * request), so no caller can read another organization's risks (RNF03). Levels come from the configured risk matrix
  * (ISO/IEC 27005, deterministic, never an LLM).
+ *
+ * No method checks a permission: it is for server code only, and a caller that returns any of it to a user must
+ * require its own permission first.
  */
 interface RiskAssetsApi {
 
