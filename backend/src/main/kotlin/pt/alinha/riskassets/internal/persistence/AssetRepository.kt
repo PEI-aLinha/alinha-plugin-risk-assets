@@ -29,6 +29,9 @@ interface AssetRepository : Repository<AssetEntity, UUID>, JpaSpecificationExecu
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     fun findLockedById(id: UUID): AssetEntity?
 
+    /** The whole inventory of the current organization, by name then id, for the CSV export (risk-assets#7). */
+    fun findAllByOrderByNameAscIdAsc(): List<AssetEntity>
+
     /** Assets linked to a service (derived query, so the tenant restriction applies). */
     fun findAllByServicesId(serviceId: UUID): List<AssetEntity>
 }

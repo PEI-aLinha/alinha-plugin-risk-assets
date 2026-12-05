@@ -87,8 +87,8 @@ class RiskOwnersIntegrationTest {
             jsonPath("$.length()") { value(2) }
             jsonPath("$[0].id") { value(rui.toString()) }
             jsonPath("$[0].name") { value("Rui Silva") }
-            // No name: the email stands in as the name, and is not a field of its own.
-            jsonPath("$[1].name") { value("pedro@empresa.pt") }
+            // No name: a neutral label, never the email (least privilege: a consultant with only risk:read).
+            jsonPath("$[1].name") { value("Sem nome") }
             jsonPath("$[1].email") { doesNotExist() }
             jsonPath("$[1].role") { doesNotExist() }
         }

@@ -29,6 +29,19 @@ class RiskAssetsPluginTest {
             .doesNotContain(RiskAssetsPlugin.RISK_READ, RiskAssetsPlugin.RISK_EDIT)
     }
 
+    /**
+     * The CSV export (#7) lists critical services under `asset:read` alone, as the contract documents: it relies on
+     * every role that reads assets reading critical services too. A grant that breaks this fails here.
+     */
+    @Test
+    fun `every role that reads assets reads critical services too, for the inventory export`() {
+        manifest.rolePermissions.forEach { (role, permissions) ->
+            if (RiskAssetsPlugin.ASSET_READ in permissions) {
+                assertThat(permissions).describedAs(role).contains(RiskAssetsPlugin.SERVICE_READ)
+            }
+        }
+    }
+
     @Test
     fun `roles follow the prototype's matrix`() {
         assertThat(manifest.publishes).isEqualTo(setOf("AssetRegistered", "RiskRegistered"))
