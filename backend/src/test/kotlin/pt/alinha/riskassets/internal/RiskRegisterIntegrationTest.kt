@@ -41,6 +41,7 @@ private fun riskBody(
     plainLanguage: String? = null,
     actionIds: List<UUID> = emptyList(),
     proposedActions: List<String> = emptyList(),
+    roadmapFramework: String? = null,
 ) = """
     {${version?.let { "\"version\": $it," } ?: ""}
      "threat": "$threat", "vulnerability": "Cópias de segurança no mesmo servidor",
@@ -48,7 +49,8 @@ private fun riskBody(
      "acceptanceJustification": ${justification?.let { "\"$it\"" } ?: "null"},
      "plainLanguage": ${plainLanguage?.let { "\"$it\"" } ?: "null"},
      "actionIds": [${actionIds.joinToString { "\"$it\"" }}],
-     "proposedActions": [${proposedActions.joinToString { "\"$it\"" }}]}
+     "proposedActions": [${proposedActions.joinToString { "\"$it\"" }}],
+     "roadmapFramework": ${roadmapFramework?.let { "\"$it\"" } ?: "null"}}
 """.trimIndent()
 
 @SpringBootTest(classes = [RiskAssetsTestApplication::class])
@@ -127,6 +129,28 @@ class RiskRegisterIntegrationTest {
 
         assertThat(roadmap.proposed(tenant)).containsExactly("Separar as cópias de segurança")
         read("$RISKS/$id").andExpect { jsonPath("$.actionIds.length()") { value(1) } }
+    }
+
+    @Test
+    fun `an action proposed for a framework goes to that framework's roadmap, the default without one`() {
+        registeredId(
+            riskBody(treatment = "mitigate", proposedActions = listOf("Medir o tempo de resposta"), roadmapFramework = "soc-cmm"),
+        )
+        registeredId(riskBody(treatment = "mitigate", proposedActions = listOf("Separar as cópias de segurança")))
+
+        assertThat(roadmap.proposedFor(tenant)).containsExactly("soc-cmm", null)
+    }
+
+    @Test
+    fun `a roadmap framework that is not a catalogue id is a field error`() {
+        register(
+            riskBody(treatment = "mitigate", proposedActions = listOf("Medir o tempo de resposta"), roadmapFramework = "../x"),
+        )
+            .andExpect {
+                status { isUnprocessableEntity() }
+                jsonPath("$.errors[0].field") { value("roadmapFramework") }
+            }
+        assertThat(roadmap.proposed(tenant)).isEmpty()
     }
 
     @Test

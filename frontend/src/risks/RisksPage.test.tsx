@@ -141,6 +141,44 @@ describe('RisksPage', () => {
     expect(within(table).getAllByRole('row').slice(1).at(-1)).toHaveTextContent('Ransomware no servidor de produção')
   })
 
+  it('tells the consultant when the roadmap could not be ordered by the risks', async () => {
+    const unranked = { ...ROADMAP, rankingVersion: 'planned-order/1', rankingApplied: false }
+    renderWithHost(<RisksPage />, { url: '/portfolio/acme/risks', host: { api: fakeApi(routes({ '/assessment/roadmap': unranked })) } })
+    expect(await screen.findByText(/não foi possível ordenar o roadmap pelos riscos/)).toBeInTheDocument()
+  })
+
+  it('offers one roadmap per framework when several have one, and reads the chosen one', async () => {
+    const roadmaps = [
+      { framework: 'nis2-qnrcs', frameworkTitle: 'NIS2 — Regime Jurídico da Cibersegurança', roadmapId: 'rm1', assessmentId: 'a1', validated: false, generatedAt: '2026-12-01T10:00:00Z' },
+      { framework: 'soc-cmm', frameworkTitle: 'SOC-CMM — Maturidade das operações de segurança', roadmapId: 'rm2', assessmentId: 'a2', validated: false, generatedAt: '2026-12-02T10:00:00Z' },
+    ]
+    const api = fakeApi(routes({
+      '/assessment/roadmaps': roadmaps,
+      '/assessment/roadmap': { ...ROADMAP, framework: 'nis2-qnrcs' },
+      '/assessment/roadmap?framework=soc-cmm': { ...ROADMAP, id: 'rm2', framework: 'soc-cmm', actions: [] },
+    }))
+    const { router } = renderWithHost(<RisksPage />, { host: { api } })
+
+    const nis2 = await screen.findByRole('radio', { name: 'NIS2' })
+    expect(nis2).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('radio', { name: 'SOC-CMM' }))
+
+    await waitFor(() => expect(router.state.location.search).toContain('roadmap=soc-cmm'))
+    await waitFor(() => expect(api).toHaveBeenCalledWith('/assessment/roadmap?framework=soc-cmm', expect.anything()))
+  })
+
+  it('shows no roadmap choice with a single framework', async () => {
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes({ '/assessment/roadmaps': [], '/assessment/roadmap': ROADMAP })) } })
+    await screen.findByRole('heading', { name: /Riscos registados/ })
+    expect(screen.queryByText('As ações que ligar ou propuser vão para o roadmap escolhido.')).not.toBeInTheDocument()
+  })
+
+  it('says nothing about the ordering when the roadmap is ranked', async () => {
+    renderWithHost(<RisksPage />, { url: '/portfolio/acme/risks', host: { api: fakeApi(routes({ '/assessment/roadmap': { ...ROADMAP, rankingApplied: true } })) } })
+    await screen.findByRole('table', { name: /Riscos registados/ })
+    expect(screen.queryByText(/não foi possível ordenar o roadmap/)).not.toBeInTheDocument()
+  })
+
   it('says nothing about the roadmap when a save moved no action', async () => {
     const api = fakeApi(routes({ '/assessment/roadmap': ROADMAP, 'PUT /risk-assets/risks/r1': { ...RISKS[0], version: 4 } }))
     renderWithHost(<RisksPage />, { url: '/portfolio/acme/risks?risk=r1', host: { api } })

@@ -20,6 +20,8 @@ data class RiskInput(
     val actionIds: List<UUID>? = null,
     /** New actions to add to the roadmap and link, created in the risk's transaction (alinha#239). */
     val proposedActions: List<String>? = null,
+    /** The framework whose current roadmap gets [proposedActions] (one roadmap per framework); null is the default. */
+    val roadmapFramework: String? = null,
 )
 
 /** A valid risk: trimmed text, values of the matrix's scales. */
@@ -39,6 +41,8 @@ data class RiskData(
     val actionIds: Set<UUID> = emptySet(),
     /** Titles of new roadmap actions to create and link when saving; never stored on the risk itself. */
     val proposedActions: List<String> = emptyList(),
+    /** The framework whose roadmap gets [proposedActions]; null is the default roadmap. Never stored either. */
+    val roadmapFramework: String? = null,
 ) {
     val score: Int get() = likelihood * impact
 }
@@ -54,6 +58,9 @@ const val LINKED_ACTIONS_MAX = 20
 /** Same bounds as a proposal made in the roadmap (assessment plugin). */
 const val PROPOSED_ACTION_MIN = 5
 const val PROPOSED_ACTION_MAX = 1000
+/** A catalogue id such as `nis2-qnrcs` or `soc-cmm` (the folder name under `frameworks/`). */
+private val FRAMEWORK_ID = Regex("^[a-z0-9]+(-[a-z0-9]+)*$")
+private const val FRAMEWORK_ID_MAX = 100
 
 object RiskValidator {
     /**
@@ -128,6 +135,12 @@ object RiskValidator {
                 "Descreva cada nova ação com $PROPOSED_ACTION_MIN a $PROPOSED_ACTION_MAX caracteres.",
             )
         }
+        val roadmapFramework = input.roadmapFramework?.trim()?.ifEmpty { null }
+        if (roadmapFramework != null &&
+            (roadmapFramework.length > FRAMEWORK_ID_MAX || !FRAMEWORK_ID.matches(roadmapFramework))
+        ) {
+            errors += FieldError("roadmapFramework", "Escolha um dos roadmaps da organização.")
+        }
         val linkCount = actionIds.size + proposed.size
         // A risk mitigated before links were required (alinha#239) keeps its treatment until someone links an action;
         // dropping the last link of a linked risk, or choosing "mitigar" now, still needs one.
@@ -145,7 +158,7 @@ object RiskValidator {
         return Validation.Valid(
             RiskData(
                 input.assetId, threat, vulnerability, input.likelihood!!, input.impact!!, treatment, input.ownerId,
-                justification, plainLanguage, actionIds, proposed,
+                justification, plainLanguage, actionIds, proposed, roadmapFramework,
             ),
         )
     }

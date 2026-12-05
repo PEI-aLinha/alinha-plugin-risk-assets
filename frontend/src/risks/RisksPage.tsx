@@ -10,9 +10,11 @@ import { RiskEditDrawer } from './RiskEditDrawer'
 import { RiskReadDrawer } from './RiskReadDrawer'
 import { RiskTable, type RiskNames } from './RiskTable'
 import { RiskWizard } from './RiskWizard'
+import { RoadmapFrameworkPicker } from './RoadmapFrameworkPicker'
 import { RoadmapRaised } from './RoadmapRaised'
 import { SeverestRisk } from './SeverestRisk'
 import { useAllAssets, useAllRisks, useRiskMatrix, useRiskOwners, useRoadmap } from './queries'
+import { ROADMAP_PARAM, RoadmapFrameworkContext } from './roadmapFramework'
 import { ASSET_REMOVED, WHOLE_ORGANIZATION, type Risk } from './types'
 
 /**
@@ -20,9 +22,19 @@ import { ASSET_REMOVED, WHOLE_ORGANIZATION, type Risk } from './types'
  * reads them. The order and every risk's level come from the server; the page never computes either.
  *
  * URL state: `?risk=<id>` opens a risk, `?new=1[&asset=<id>]` the new-risk wizard, `?likelihood=&impact=` filters
- * the list by a cell of the heat map.
+ * the list by a cell of the heat map, `?roadmap=<framework>` picks the roadmap the register links to (one per
+ * framework; the server's default without it).
  */
 export function RisksPage() {
+  const [params] = useSearchParams()
+  return (
+    <RoadmapFrameworkContext.Provider value={params.get(ROADMAP_PARAM) ?? undefined}>
+      <RiskRegister />
+    </RoadmapFrameworkContext.Provider>
+  )
+}
+
+function RiskRegister() {
   const { can, organization } = useHost()
   const canEdit = can('risk', 'edit')
   const [params, setParams] = useSearchParams()
@@ -125,6 +137,20 @@ export function RisksPage() {
     <>
       {header}
       {!canEdit && <Note className="mb-6">Só de leitura: se algo não estiver certo, fale com a sua consultora.</Note>}
+      {canEdit && (
+        <RoadmapFrameworkPicker current={roadmap.data?.framework ?? params.get(ROADMAP_PARAM) ?? undefined}
+          onChange={(framework) => {
+            // The ranks kept for the "moved up" notice belong to the roadmap shown until now.
+            setSaved(null)
+            update((p) => p.set(ROADMAP_PARAM, framework))
+          }} />
+      )}
+      {canEdit && roadmap.data?.rankingApplied === false && (
+        <Note className="mb-6">
+          Neste momento não foi possível ordenar o roadmap pelos riscos, por isso as ações aparecem pela ordem planeada.
+          Atualize a página daqui a pouco.
+        </Note>
+      )}
       {all.length === 0 ? (
         <EmptyState icon={<ShieldAlert className="size-5" aria-hidden />} title="Ainda não há riscos registados"
           action={canEdit ? <Button onClick={() => update((p) => p.set('new', '1'))}>Registar o primeiro risco</Button> : undefined}>
