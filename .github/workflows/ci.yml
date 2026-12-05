@@ -19,7 +19,7 @@ jobs:
       plugin-path: plugins/feature/risk-assets
       gradle-project: risk-assets
       npm-package: "@alinha/plugin-risk-assets"
-      # Coordinated change with alinha (core RoadmapActions, roadmap contract, risk-assets#6): back to main before merging.
+      # Coordinated change with the main repo's branch of the same name: back to main before merging.
       main-ref: feat/risk-roadmap-link
     secrets:
       ALINHA_READ_TOKEN: ${{ secrets.ALINHA_READ_TOKEN }}   # private repos only
