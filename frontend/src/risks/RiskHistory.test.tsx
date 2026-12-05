@@ -2,13 +2,26 @@ import { fireEvent, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@alinha/plugin-sdk'
 import { describe as describeEvent } from './RiskHistory'
+import { RiskReadDrawer } from './RiskReadDrawer'
 import { RisksPage } from './RisksPage'
 import { ASSETS, MATRIX, OWNERS, RISKS, page } from '../test/fixtures'
-import { fakeApi, renderWithHost } from '../test/renderWithHost'
+import { ANALYST, RESPONSIBLE, fakeApi, renderWithHost } from '../test/renderWithHost'
 
 const HISTORY = '/audit/events?entityType=risk&entityId=r1&pageSize=50'
+const NAMES = 'POST /users/names'
 const event = (action: string, details: Record<string, unknown>, actor = 'u1') =>
   ({ id: `${action}-${actor}`, actor, action, entityType: 'risk', entityId: 'r1', details, provenance: null, occurredAt: '2026-11-28T15:40:00Z' })
+
+const PEOPLE: Record<string, { name: string; kind: string }> = {
+  u1: { name: 'Marta Costa', kind: 'person' },
+  c2: { name: 'Pedro Lima', kind: 'person' },
+  gone: { name: 'Utilizador removido', kind: 'removed' },
+}
+/** `POST /users/names`: answers only the subjects it was asked for, like the core. */
+const names = (_path: string, init?: RequestInit) => {
+  const { subjects } = JSON.parse(String(init?.body)) as { subjects: string[] }
+  return { names: Object.fromEntries(subjects.filter((s) => s in PEOPLE).map((s) => [s, PEOPLE[s]])) }
+}
 
 const routes = (history: unknown) => ({
   '/risk-assets/risks?page=0&pageSize=100': page(RISKS),
@@ -16,13 +29,14 @@ const routes = (history: unknown) => ({
   '/risk-assets/assets?page=0&pageSize=100': page(ASSETS),
   '/risk-assets/risk-owners': OWNERS,
   [HISTORY]: history,
+  [NAMES]: names,
 })
 
-async function openHistory(history: unknown) {
-  renderWithHost(<RisksPage />, { url: '/portfolio/acme/risks?risk=r1', host: { api: fakeApi(routes(history)) } })
-  const dialog = await screen.findByRole('dialog', { name: 'Ransomware no servidor de produção' })
+async function openHistory(history: unknown, { url = '/portfolio/acme/risks?risk=r1', host = {} } = {}) {
+  const view = renderWithHost(<RisksPage />, { url, host: { api: fakeApi(routes(history)), ...host } })
+  const dialog = await screen.findByRole('dialog', { name: /Ransomware no servidor de produção|Um vírus pode parar a produção/ })
   fireEvent.mouseDown(within(dialog).getByRole('tab', { name: 'Histórico' }))
-  return dialog
+  return { dialog, ...view }
 }
 
 describe('RiskHistory', () => {
@@ -35,22 +49,53 @@ describe('RiskHistory', () => {
     expect(describeEvent(event('risk.updated', {}))).toBe('alterou o risco')
   })
 
-  it('lists who changed the risk, the reader by name and other consultants as the consultant', async () => {
-    const dialog = await openHistory({ items: [event('risk.updated', { changed: ['treatment'] }), event('risk.registered', { level: 'high' }, 'other')] })
-    const entries = await within(dialog).findAllByRole('listitem')
+  it('shows the consultant who changed the risk by name, never by id', async () => {
+    const { dialog } = await openHistory({
+      items: [
+        event('risk.updated', { changed: ['treatment'] }),
+        event('risk.updated', { changed: ['impact'] }, 'c2'),
+        event('risk.updated', { changed: ['ownerId'] }, 'system'),
+        event('risk.registered', { level: 'high' }, 'gone'),
+      ],
+    })
+    expect(await within(dialog).findByText('Pedro Lima')).toBeInTheDocument()
+    const entries = within(dialog).getAllByRole('listitem')
     expect(entries[0]).toHaveTextContent('Marta Costa alterou o tratamento')
-    expect(entries[1]).toHaveTextContent('A consultora registou o risco, com nível alto')
+    expect(entries[1]).toHaveTextContent('Pedro Lima alterou o impacto')
+    expect(entries[2]).toHaveTextContent('Sistema alterou o responsável')
+    expect(entries[3]).toHaveTextContent('Utilizador removido registou o risco, com nível alto')
+    expect(dialog).not.toHaveTextContent(/\bc2\b|\bgone\b/)
     expect(within(dialog).queryByRole('button', { name: 'Guardar alterações' })).not.toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Fechar' })).toBeInTheDocument()
   })
 
-  it('says when there is no history, and when it cannot be read', async () => {
-    const dialog = await openHistory({ items: [] })
+  it('shows the Designated Officer the history of a risk in the register', async () => {
+    const { dialog } = await openHistory({ items: [event('risk.updated', { changed: ['treatment'] }, 'c2')] },
+      { url: '/org/acme/risks?risk=r1', host: { can: RESPONSIBLE, user: { id: 'd1', name: 'Rui Santos', roles: ['responsible'] } } })
+    expect(await within(dialog).findByRole('list', { name: 'Histórico do risco' })).toBeInTheDocument()
+    expect(await within(dialog).findByText('Pedro Lima')).toBeInTheDocument()
+    expect(within(dialog).getByRole('listitem')).toHaveTextContent('Pedro Lima alterou o tratamento')
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument()
+  })
+
+  it('has no history tab, and reads no audit trail, without audit:read', () => {
+    const { host } = renderWithHost(
+      <RiskReadDrawer risk={RISKS[0]} matrix={MATRIX} assetName="Servidor de produção" ownerName={null} onClose={() => {}} />,
+      { host: { can: ANALYST, api: fakeApi(routes({ items: [] })) } },
+    )
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).queryByRole('tab', { name: 'Histórico' })).not.toBeInTheDocument()
+    expect(within(dialog).getByText('Responsável pelo risco')).toBeInTheDocument()
+    expect(host.api).not.toHaveBeenCalled()
+  })
+
+  it('says when there is no history', async () => {
+    const { dialog } = await openHistory({ items: [] })
     expect(await within(dialog).findByText('Ainda não há alterações registadas.')).toBeInTheDocument()
   })
 
   it('shows the error when the history cannot be read', async () => {
-    const dialog = await openHistory(new ApiError(403, HISTORY, undefined, { code: 'FORBIDDEN', detail: 'Sem acesso ao histórico.' }))
+    const { dialog } = await openHistory(new ApiError(403, HISTORY, undefined, { code: 'FORBIDDEN', detail: 'Sem acesso ao histórico.' }))
     expect(await within(dialog).findByText('Sem acesso ao histórico.')).toBeInTheDocument()
   })
 })

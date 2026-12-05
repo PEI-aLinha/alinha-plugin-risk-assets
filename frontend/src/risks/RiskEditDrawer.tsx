@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { errorMessage } from '@alinha/plugin-sdk'
 import { Button, Drawer, Note, RiskBadge, Tabs, useToast } from '@alinha/ui'
+import { useCanReadHistory } from '../history/EntityHistory'
 import { DiscardDialog } from './DiscardDialog'
 import { RiskHistory } from './RiskHistory'
 import { AssessFields, IdentifyFields, TreatFields } from './RiskFields'
@@ -21,6 +22,7 @@ export function RiskEditDrawer({ risk, matrix, onClose }: { risk: Risk; matrix: 
   const { form, errors } = state
   const [asking, setAsking] = useState(false)
   const [tab, setTab] = useState('risk')
+  const canReadHistory = useCanReadHistory()
   const assets = useAllAssets()
   const owners = useRiskOwners()
   const update = useUpdateRisk(risk.id)
@@ -81,10 +83,12 @@ export function RiskEditDrawer({ risk, matrix, onClose }: { risk: Risk; matrix: 
             )}
           </>
         )}>
-        <Tabs value={tab} onValueChange={setTab} tabs={[
-          { value: 'risk', label: 'Risco', content: formView },
-          { value: 'history', label: 'Histórico', content: <RiskHistory riskId={risk.id} /> },
-        ]} />
+        {canReadHistory ? (
+          <Tabs value={tab} onValueChange={setTab} tabs={[
+            { value: 'risk', label: 'Risco', content: formView },
+            { value: 'history', label: 'Histórico', content: <RiskHistory riskId={risk.id} /> },
+          ]} />
+        ) : formView}
       </Drawer>
       <DiscardDialog open={asking} what="as alterações" onKeep={() => setAsking(false)} onDiscard={onClose} />
     </>
