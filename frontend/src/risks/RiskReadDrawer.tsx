@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Button, Drawer, Note, RiskBadge } from '@alinha/ui'
-import { LEVEL_LABEL, TREATMENT_LABEL, clientTitle, type Risk, type RiskMatrixConfig } from './types'
+import { useRoadmap } from './queries'
+import { LEVEL_LABEL, TREATMENT_LABEL, clientTitle, type Risk, type RiskMatrixConfig, type RoadmapAction } from './types'
 
 interface RiskReadDrawerProps {
   risk: Risk
@@ -29,8 +30,40 @@ export function RiskReadDrawer({ risk, matrix, assetName, ownerName, onClose }: 
         {risk.acceptanceJustification && <Item term="Porque foi aceite">{risk.acceptanceJustification}</Item>}
         <Item term="Responsável pelo risco">{ownerName ?? '—'}</Item>
       </dl>
+      <LinkedActions risk={risk} />
       <Note className="mt-6">Registado pela sua consultora. O nível é calculado por regra e não por IA.</Note>
     </Drawer>
+  )
+}
+
+/**
+ * The roadmap actions that reduce the risk, with their place in the roadmap and their legal basis. Shown only when the
+ * roadmap can be read: the Designated Officer reads it once the consultant validates it (assessment#8).
+ */
+function LinkedActions({ risk }: { risk: Risk }) {
+  const roadmap = useRoadmap()
+  const linked = (roadmap.data?.actions ?? []).filter((a) => risk.actionIds.includes(a.id))
+  if (linked.length === 0) return null
+  return (
+    <section aria-labelledby="linked-actions" className="mt-6">
+      <h3 id="linked-actions" className="text-[0.9375rem] font-bold text-ink">Ações do roadmap que reduzem este risco</h3>
+      <ul className="mt-2 grid gap-2">
+        {linked.map((a) => <LinkedAction key={a.id} action={a} />)}
+      </ul>
+    </section>
+  )
+}
+
+function LinkedAction({ action }: { action: RoadmapAction }) {
+  return (
+    <li className="rounded-[10px] border border-line-soft px-3.5 py-2.5">
+      <p className="text-[0.9375rem] font-semibold text-ink">{action.title}</p>
+      <p className="text-[0.8125rem] text-ink-soft">{action.rank}.ª no roadmap</p>
+      <details className="mt-1 text-[0.8125rem] text-ink-soft">
+        <summary className="cursor-pointer font-semibold">Base legal</summary>
+        {action.legalReferences.length ? action.legalReferences.join('; ') : 'Base legal a definir'}
+      </details>
+    </li>
   )
 }
 

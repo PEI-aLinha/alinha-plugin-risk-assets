@@ -1,5 +1,6 @@
-import type { RiskNames } from './RiskTable'
-import { LEVEL_LABEL, TREATMENT_LABEL, clientTitle, type Risk, type RiskMatrixConfig } from './types'
+import { OLDER_ROADMAP_ACTION } from './RoadmapActionPicker'
+import { actionCount, type RiskNames } from './RiskTable'
+import { LEVEL_LABEL, TREATMENT_LABEL, clientTitle, type Risk, type RiskMatrixConfig, type RoadmapAction } from './types'
 
 /** Quotes a cell; a leading `= + - @` gets a `'` so a spreadsheet does not run it as a formula (CSV injection). */
 export function csvCell(value: string): string {
@@ -7,12 +8,25 @@ export function csvCell(value: string): string {
   return `"${safe.replace(/"/g, '""')}"`
 }
 
+/**
+ * The linked actions of [risk]: their titles, `; `-separated, when the roadmap can be read ([actions]); otherwise how
+ * many there are.
+ */
+function linkedActions(risk: Risk, actions: RoadmapAction[] | undefined): string {
+  if (risk.actionIds.length === 0) return ''
+  if (!actions) return actionCount(risk.actionIds.length)
+  return risk.actionIds.map((id) => actions.find((a) => a.id === id)?.title ?? OLDER_ROADMAP_ACTION).join('; ')
+}
+
 /** The register as CSV (`;`, as Portuguese spreadsheets expect), in the list's order and with the server's levels. */
-export function risksCsv(risks: Risk[], matrix: RiskMatrixConfig, names: RiskNames, forClient: boolean): string {
+export function risksCsv(
+  risks: Risk[], matrix: RiskMatrixConfig, names: RiskNames, forClient: boolean, actions?: RoadmapAction[],
+): string {
   const label = (steps: RiskMatrixConfig['likelihood'], v: number) => steps.find((s) => s.value === v)?.label ?? String(v)
   const headers = [
     ...(forClient ? ['O que pode acontecer'] : ['Risco', 'O que isto significa para a empresa']),
-    'Ativo', 'Fragilidade', 'Probabilidade', 'Impacto', 'Nível', 'Tratamento', 'Justificação da aceitação', 'Responsável pelo risco',
+    'Ativo', 'Fragilidade', 'Probabilidade', 'Impacto', 'Nível', 'Tratamento', 'Ações ligadas', 'Justificação da aceitação',
+    'Responsável pelo risco',
   ]
   const rows = risks.map((r) => [
     ...(forClient ? [clientTitle(r)] : [r.threat, r.plainLanguage ?? '']),
@@ -22,6 +36,7 @@ export function risksCsv(risks: Risk[], matrix: RiskMatrixConfig, names: RiskNam
     label(matrix.impact, r.impact),
     LEVEL_LABEL[r.level],
     r.treatment ? TREATMENT_LABEL[r.treatment] : 'Por decidir',
+    linkedActions(r, actions),
     r.acceptanceJustification ?? '',
     names.owner(r) ?? '',
   ])

@@ -7,8 +7,14 @@ import { ApiError, PluginHostContext, type PluginHost } from '@alinha/plugin-sdk
 import { ToastProvider } from '@alinha/ui'
 
 /** Roles as the shell's `can` sees them (RiskAssetsPlugin.rolePermissions). */
-export const CONSULTANT = (resource: string, action = 'read') => resource === 'risk' || (resource === 'asset' && action === 'read')
-export const RESPONSIBLE = (resource: string, action = 'read') => resource !== 'risk' || action === 'read'
+export const CONSULTANT = (resource: string, action = 'read') =>
+  resource === 'risk' || resource === 'roadmap' || (resource === 'asset' && action === 'read')
+/** No `roadmap:read` until the consultant can validate the roadmap (assessment#8). */
+export const RESPONSIBLE = (resource: string, action = 'read') =>
+  resource !== 'roadmap' && (resource !== 'risk' || action === 'read')
+
+/** How long a test waits for a save to answer and the drawer to close (CI runners can be slow). */
+export const SAVE_WAIT_MS = 5000
 
 type Route = (path: string, init?: RequestInit) => unknown
 

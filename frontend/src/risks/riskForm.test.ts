@@ -17,7 +17,7 @@ describe('riskForm', () => {
 
   it('builds the request body with trimmed text and nulls for what is empty', () => {
     const form = { ...emptyForm('a1'), threat: '  Ransomware ', vulnerability: '   ', likelihood: 2, impact: 3 }
-    expect(toInput(form)).toEqual({ assetId: 'a1', threat: 'Ransomware', vulnerability: null, likelihood: 2, impact: 3, treatment: null, ownerId: null, acceptanceJustification: null, plainLanguage: null })
+    expect(toInput(form)).toEqual({ assetId: 'a1', threat: 'Ransomware', vulnerability: null, likelihood: 2, impact: 3, treatment: null, ownerId: null, acceptanceJustification: null, plainLanguage: null, actionIds: [], proposedActions: [] })
   })
 
   it('asks why a risk is accepted, and sends the reason only with accept', () => {
@@ -28,8 +28,31 @@ describe('riskForm', () => {
     const accepted = { ...form, acceptanceJustification: ' Custo maior que o impacto. ', plainLanguage: ' Um email falso. ' }
     expect(toInput(accepted)).toMatchObject({ acceptanceJustification: 'Custo maior que o impacto.', plainLanguage: 'Um email falso.' })
     expect(toInput({ ...accepted, treatment: 'mitigate' }).acceptanceJustification).toBeNull()
-    expect(validate({ ...form, treatment: 'mitigate', plainLanguage: 'p'.repeat(301) }))
+    expect(validate({ ...form, treatment: 'mitigate', actionIds: ['a'], plainLanguage: 'p'.repeat(301) }))
       .toEqual({ plainLanguage: 'Use no máximo 300 caracteres.' })
+  })
+
+  it('asks for a roadmap action to mitigate, in the Tratar step, and sends actions only with mitigate', () => {
+    const form = { ...emptyForm(), threat: 'Ransomware', likelihood: 2, impact: 3, treatment: 'mitigate' as const }
+    expect(validate(form)).toEqual({
+      actionIds: 'Para mitigar, ligue pelo menos uma ação do roadmap (ou proponha uma nova).',
+    })
+    expect(firstStepWithError(validate(form))).toBe(2)
+    expect(toInput({ ...form, actionIds: ['a', 'a', 'b'] }).actionIds).toEqual(['a', 'b'])
+    expect(toInput({ ...form, treatment: 'accept', acceptanceJustification: 'x', actionIds: ['a'] }).actionIds).toEqual([])
+  })
+
+  it('names the chosen roadmap only when it proposes new actions', () => {
+    const form = { ...emptyForm(), threat: 'Ransomware', likelihood: 2, impact: 3, treatment: 'mitigate' as const }
+    expect(toInput({ ...form, proposedActions: ['Medir o tempo de resposta'] }, 'soc-cmm').roadmapFramework).toBe('soc-cmm')
+    expect(toInput({ ...form, proposedActions: ['Medir o tempo de resposta'] })).not.toHaveProperty('roadmapFramework')
+    expect(toInput({ ...form, actionIds: ['a'] }, 'soc-cmm')).not.toHaveProperty('roadmapFramework')
+  })
+
+  it('compares the linked actions as a set', () => {
+    const form = { ...emptyForm(), actionIds: ['a', 'b'] }
+    expect(isSameForm(form, { ...form, actionIds: ['b', 'a'] })).toBe(true)
+    expect(isSameForm(form, { ...form, actionIds: ['a'] })).toBe(false)
   })
 
   it('finds the step of the first error', () => {
@@ -44,5 +67,20 @@ describe('riskForm', () => {
     const saved = formOf(RISKS[0])
     expect(isSameForm(saved, formOf(RISKS[0]))).toBe(true)
     expect(isSameForm(saved, { ...saved, threat: 'Outro' })).toBe(false)
+  })
+
+  it('asks for 5 characters of threat and 10 of justification, as in the prototype', () => {
+    const form = { ...emptyForm(), threat: 'Fogo', likelihood: 1, impact: 1, treatment: 'accept' as const, acceptanceJustification: 'Caro dema' }
+    expect(validate(form)).toEqual({
+      threat: 'Descreva a ameaça com pelo menos 5 caracteres.',
+      acceptanceJustification: 'Explique com pelo menos 10 caracteres porque é que a empresa aceita este risco.',
+    })
+    expect(validate(form, undefined, form)).toEqual({})
+  })
+
+  it('keeps a risk mitigated before links were required valid without links', () => {
+    const legacy = { ...emptyForm(), threat: 'Ransomware', likelihood: 1, impact: 1, treatment: 'mitigate' as const }
+    expect(validate(legacy, undefined, legacy)).toEqual({})
+    expect(validate(legacy, undefined, { ...legacy, actionIds: ['a'] })).toHaveProperty('actionIds')
   })
 })

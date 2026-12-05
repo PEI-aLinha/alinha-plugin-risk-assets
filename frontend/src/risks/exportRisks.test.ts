@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { csvCell, downloadCsv, risksCsv } from './exportRisks'
-import { MATRIX, RISKS } from '../test/fixtures'
+import { ACT_MFA, MATRIX, RISKS, ROADMAP, risk } from '../test/fixtures'
 
 const names = { asset: () => 'Servidor', owner: (r: { ownerId: string | null }) => (r.ownerId ? 'Rui Santos' : null) }
 
@@ -14,10 +14,17 @@ describe('exportRisks', () => {
   it('writes the register in the list order, with the server\'s level and plain labels', () => {
     const [header, first, , third] = risksCsv(RISKS, MATRIX, names, false).split('\r\n')
     expect(header).toBe('"Risco";"O que isto significa para a empresa";"Ativo";"Fragilidade";"Probabilidade";"Impacto";"Nível";'
-      + '"Tratamento";"Justificação da aceitação";"Responsável pelo risco"')
+      + '"Tratamento";"Ações ligadas";"Justificação da aceitação";"Responsável pelo risco"')
     expect(first).toBe('"Ransomware no servidor de produção";"Um vírus pode parar a produção durante dias.";"Servidor";'
-      + '"Cópias de segurança no mesmo servidor";"Média";"Alto";"alto";"Mitigar";"";"Rui Santos"')
-    expect(third).toContain('"Aceitar";"Formação anual já cobre o essencial.";""')
+      + '"Cópias de segurança no mesmo servidor";"Média";"Alto";"alto";"Mitigar";"2 ações";"";"Rui Santos"')
+    expect(third).toContain('"Aceitar";"";"Formação anual já cobre o essencial.";""')
+  })
+
+  it('names the linked actions when the roadmap can be read', () => {
+    const older = risk({ id: 'r9', treatment: 'mitigate', actionIds: [ACT_MFA, 'gone'] })
+    const [, first, , , fourth] = risksCsv([...RISKS, older], MATRIX, names, false, ROADMAP.actions).split('\r\n')
+    expect(first).toContain('"Ativar dois fatores no acesso remoto; Fazer e testar cópias de segurança"')
+    expect(fourth).toContain('"Ativar dois fatores no acesso remoto; Ação de um roadmap anterior"')
   })
 
   it('names the first column for the client', () => {

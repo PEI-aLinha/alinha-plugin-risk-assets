@@ -22,6 +22,7 @@ data class RiskView(
     val ownerId: UUID?,
     val acceptanceJustification: String?,
     val plainLanguage: String?,
+    val actionIds: List<UUID>,
     val createdAt: Instant,
     val updatedAt: Instant,
 )
@@ -46,6 +47,7 @@ internal fun RiskEntity.toView(matrix: RiskMatrix) = RiskView(
     ownerId = ownerId,
     acceptanceJustification = acceptanceJustification,
     plainLanguage = plainLanguage,
+    actionIds = actionIds.sorted(),
     createdAt = createdAt,
     updatedAt = updatedAt,
 )

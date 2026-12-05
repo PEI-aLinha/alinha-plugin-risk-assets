@@ -14,13 +14,13 @@ permissions:
 
 jobs:
   ci:
-    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@feat/5-risk-register-ui
+    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@feat/risk-roadmap-link
     with:
       plugin-path: plugins/feature/risk-assets
       gradle-project: risk-assets
       npm-package: "@alinha/plugin-risk-assets"
-      # Coordinated change with alinha (RiskMatrix, risk-owners contract, lockfile): back to main before merging.
-      main-ref: feat/5-risk-register-ui
+      # Coordinated change with alinha (core RoadmapActions, roadmap contract, risk-assets#6): back to main before merging.
+      main-ref: feat/risk-roadmap-link
     secrets:
       ALINHA_READ_TOKEN: ${{ secrets.ALINHA_READ_TOKEN }}   # private repos only
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
