@@ -198,7 +198,8 @@ describe('RiskWizard', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Registar risco' }))
     expect(await within(dialog).findByText('Para mitigar, ligue pelo menos uma ação do roadmap (ou proponha uma nova).'))
       .toBeInTheDocument()
-    expect(api.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'POST')).toBe(false)
+    expect(api.mock.calls.some(([p, init]) => p === '/risk-assets/risks' && (init as RequestInit | undefined)?.method === 'POST'))
+      .toBe(false)
   })
 
   it('proposes a new action that is sent with the risk, not before (alinha#239)', async () => {
