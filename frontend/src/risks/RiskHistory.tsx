@@ -45,8 +45,8 @@ export function RiskHistory({ riskId }: { riskId: string }) {
   const history = useApiQuery<{ items: AuditEvent[] }>([...KEYS.risks, 'history', riskId],
     `/audit/events?entityType=risk&entityId=${encodeURIComponent(riskId)}&pageSize=50`)
   if (history.isPending) return <SkeletonRows rows={3} label="A carregar o histórico…" />
-  if (history.isError) return <p role="alert" className="text-[0.875rem] text-danger">{errorMessage(history.error)}</p>
-  if (history.data.items.length === 0) return <p className="text-[0.875rem] text-ink-soft">Ainda não há alterações registadas.</p>
+  if (history.isError) return <p role="alert" className="text-[0.8125rem] text-danger">{errorMessage(history.error)}</p>
+  if (history.data.items.length === 0) return <p className="text-[0.9375rem] text-ink-soft">Ainda não há alterações registadas.</p>
   return (
     <ol className="flex flex-col gap-4" aria-label="Histórico do risco">
       {history.data.items.map((e) => {
