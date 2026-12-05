@@ -1,14 +1,5 @@
-import { errorMessage, formatDateTime, useApiQuery, useHost } from '@alinha/plugin-sdk'
-import { Avatar, SkeletonRows, initialsOf } from '@alinha/ui'
+import { EntityHistory, joinList, type AuditEvent } from '../history/EntityHistory'
 import { KEYS, LEVEL_LABEL } from './types'
-
-interface AuditEvent {
-  id: string
-  actor: string
-  action: string
-  details: Record<string, unknown>
-  occurredAt: string
-}
 
 const FIELD_LABEL: Record<string, string> = {
   assetId: 'o ativo', threat: 'a ameaça', vulnerability: 'a fragilidade', likelihood: 'a probabilidade',
@@ -18,10 +9,8 @@ const FIELD_LABEL: Record<string, string> = {
 
 const level = (v: unknown) => (typeof v === 'string' && v in LEVEL_LABEL ? LEVEL_LABEL[v as keyof typeof LEVEL_LABEL] : null)
 
-const list = (items: string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`)
-
 /** One audit entry in plain words. The trail holds field names and levels only, never the values (docs/audit.md). */
-export function describe(event: AuditEvent): string {
+export function describe(event: Pick<AuditEvent, 'action' | 'details'>): string {
   if (event.action === 'risk.registered') {
     const l = level(event.details.level)
     return l ? `registou o risco, com nível ${l}` : 'registou o risco'
@@ -30,37 +19,16 @@ export function describe(event: AuditEvent): string {
     const changed = Array.isArray(event.details.changed) ? event.details.changed.map((f) => FIELD_LABEL[String(f)] ?? String(f)) : []
     const before = level(event.details.levelBefore)
     const after = level(event.details.level)
-    const what = changed.length ? `alterou ${list(changed)}` : 'alterou o risco'
+    const what = changed.length ? `alterou ${joinList(changed)}` : 'alterou o risco'
     return before && after ? `${what}; o nível passou de ${before} para ${after}` : what
   }
   return event.action
 }
 
 /**
- * The risk's history from the audit trail (`GET /audit/events`), newest first. The trail keeps no names (#75): only
- * consultants change risks, so an entry shows the reader's own name when it is theirs, and "A consultora" otherwise.
+ * The risk's change history (`audit:read`): the consultant, and the Designated Officer once the register is visible
+ * to them (the page opens a risk only from the list the server returned).
  */
 export function RiskHistory({ riskId }: { riskId: string }) {
-  const { user } = useHost()
-  const history = useApiQuery<{ items: AuditEvent[] }>([...KEYS.risks, 'history', riskId],
-    `/audit/events?entityType=risk&entityId=${encodeURIComponent(riskId)}&pageSize=50`)
-  if (history.isPending) return <SkeletonRows rows={3} label="A carregar o histórico…" />
-  if (history.isError) return <p role="alert" className="text-[0.875rem] text-danger">{errorMessage(history.error)}</p>
-  if (history.data.items.length === 0) return <p className="text-[0.875rem] text-ink-soft">Ainda não há alterações registadas.</p>
-  return (
-    <ol className="flex flex-col gap-4" aria-label="Histórico do risco">
-      {history.data.items.map((e) => {
-        const who = e.actor === user?.id ? user.name : 'A consultora'
-        return (
-          <li key={e.id} className="flex items-start gap-3">
-            <Avatar initials={e.actor === user?.id ? initialsOf(user.name) : 'C'} size={36} />
-            <div className="min-w-0">
-              <p className="text-[0.9375rem] text-ink"><span className="font-bold">{who}</span> {describe(e)}</p>
-              <p className="text-[0.8125rem] text-muted">{formatDateTime(e.occurredAt)}</p>
-            </div>
-          </li>
-        )
-      })}
-    </ol>
-  )
+  return <EntityHistory entityType="risk" entityId={riskId} queryKey={KEYS.risks} label="Histórico do risco" describe={describe} />
 }
