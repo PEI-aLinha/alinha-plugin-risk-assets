@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@alinha/plugin-sdk'
 import { RisksPage } from './RisksPage'
-import { ACT_MFA, ASSETS, ERP, MATRIX, OWNERS, RISKS, ROADMAP, RUI, SERVER, page } from '../test/fixtures'
+import { ACT_MFA, ASSETS, ERP, MATRIX, OWNERS, RISKS, ROADMAP, RUI, SERVER, USER_NAMES, page } from '../test/fixtures'
 import { fakeApi, renderWithHost, SAVE_WAIT_MS } from '../test/renderWithHost'
 
 const routes = (post: unknown = (_: string, init?: RequestInit) => ({ ...RISKS[0], ...JSON.parse(String(init?.body)), id: 'new' })) => ({
@@ -11,6 +11,7 @@ const routes = (post: unknown = (_: string, init?: RequestInit) => ({ ...RISKS[0
   '/risk-assets/assets?page=0&pageSize=100': page(ASSETS),
   '/risk-assets/risk-owners': OWNERS,
   '/assessment/roadmap': ROADMAP,
+  'POST /users/names': USER_NAMES,
   'POST /risk-assets/risks': post,
 })
 
@@ -19,6 +20,9 @@ const open = async (url = '/portfolio/acme/risks?new=1', api = fakeApi(routes())
   const dialog = await screen.findByRole('dialog', { name: 'Novo risco' })
   return { ...view, api, dialog }
 }
+
+/** Two waits of SAVE_WAIT_MS each: more than Vitest's default 5 s per test. */
+const SAVE_TEST_TIMEOUT_MS = 15_000
 
 const next = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole('button', { name: 'Seguinte' }))
 const threat = (dialog: HTMLElement) => within(dialog).getByRole('textbox', { name: 'Ameaça' })
@@ -95,7 +99,7 @@ describe('RiskWizard', () => {
       assetId: SERVER, threat: 'Ransomware no servidor', vulnerability: null, likelihood: 2, impact: 3, treatment: 'mitigate', ownerId: null,
       acceptanceJustification: null, plainLanguage: null, actionIds: [ACT_MFA], proposedActions: [],
     })
-  })
+  }, SAVE_TEST_TIMEOUT_MS)
 
   it('shows the level the system will calculate', async () => {
     const { dialog } = await open()

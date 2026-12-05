@@ -26,6 +26,9 @@ import pt.alinha.core.audit.internal.AuditActor
 import pt.alinha.core.audit.internal.JpaAuditTrail
 import pt.alinha.core.compliance.RoadmapActionRef
 import pt.alinha.core.compliance.RoadmapActions
+import pt.alinha.core.identity.DisplayName
+import pt.alinha.core.identity.DisplayNameKind
+import pt.alinha.core.identity.UserDirectory
 import pt.alinha.core.registry.PluginRegistry
 import pt.alinha.core.tenant.IssuedInvitation
 import pt.alinha.core.tenant.PendingInvitation
@@ -79,6 +82,9 @@ class RiskAssetsTestApplication {
     @Bean
     @Primary
     fun fakePermissions(registry: RolePermissionRegistry, tenants: TenantContext) = FakePermissions(registry, tenants)
+
+    @Bean
+    fun fakeUserDirectory() = FakeUserDirectory()
 
     @Bean
     @Primary
@@ -215,4 +221,37 @@ class FakePermissions(private val registry: RolePermissionRegistry, private val 
         } else {
             registry.has(resource, action)
         }
+}
+
+/**
+ * The core's names, without the identity provider: [name] gives a subject its display name. Like the core, a subject
+ * without one is "Utilizador removido", and [failing] answers the core's 503 `IDENTITY_UNAVAILABLE`.
+ */
+class FakeUserDirectory : UserDirectory {
+    private val names = ConcurrentHashMap<String, DisplayName>()
+    @Volatile var failing = false
+    @Volatile var calls = 0
+        private set
+
+    fun name(subject: String, name: String) {
+        names[subject] = DisplayName(name, DisplayNameKind.PERSON)
+    }
+
+    fun reset() {
+        names.clear()
+        failing = false
+        calls = 0
+    }
+
+    override fun names(subjects: Collection<String>): Map<String, DisplayName> {
+        calls++
+        if (failing) {
+            throw ErrorResponseException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                ProblemDetail.forStatus(HttpStatus.SERVICE_UNAVAILABLE).apply { setProperty("code", "IDENTITY_UNAVAILABLE") },
+                null,
+            )
+        }
+        return subjects.distinct().associateWith { names[it] ?: DisplayName("Utilizador removido", DisplayNameKind.REMOVED) }
+    }
 }
