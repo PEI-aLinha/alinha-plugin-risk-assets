@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@alinha/plugin-sdk'
 import { RisksPage } from './RisksPage'
-import { ASSETS, ERP, MATRIX, OWNERS, RISKS, RUI, SERVER, page } from '../test/fixtures'
+import { ASSETS, ERP, MATRIX, OWNERS, RISKS, RUI, SERVER, USER_NAMES, page } from '../test/fixtures'
 import { fakeApi, renderWithHost } from '../test/renderWithHost'
 
 const routes = (post: unknown = (_: string, init?: RequestInit) => ({ ...RISKS[0], ...JSON.parse(String(init?.body)), id: 'new' })) => ({
@@ -10,6 +10,7 @@ const routes = (post: unknown = (_: string, init?: RequestInit) => ({ ...RISKS[0
   '/risk-assets/risk-matrix': MATRIX,
   '/risk-assets/assets?page=0&pageSize=100': page(ASSETS),
   '/risk-assets/risk-owners': OWNERS,
+  'POST /users/names': USER_NAMES,
   'POST /risk-assets/risks': post,
 })
 
@@ -38,7 +39,7 @@ async function toLastStep(dialog: HTMLElement) {
 }
 
 const sentBody = (api: ReturnType<typeof fakeApi>) => {
-  const call = api.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'POST')
+  const call = api.mock.calls.find(([path, init]) => path === '/risk-assets/risks' && (init as RequestInit | undefined)?.method === 'POST')
   return JSON.parse(String((call![1] as RequestInit).body))
 }
 
