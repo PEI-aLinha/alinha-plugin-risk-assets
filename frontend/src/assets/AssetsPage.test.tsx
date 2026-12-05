@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '@alinha/plugin-sdk'
 import { ClientAssetsPage, ConsultantAssetsPage } from './AssetsPage'
 import { page } from '../test/fixtures'
-import { ASSET_LIST, SERVICE_LIST, inventory } from '../test/assetFixtures'
+import { ASSET_LIST, ERP, NAS, SERVICE_LIST, inventory } from '../test/assetFixtures'
 import { CONSULTANT, RESPONSIBLE, fakeApi, renderWithHost } from '../test/renderWithHost'
 
 const CLIENT_URL = '/org/acme/assets'
@@ -107,5 +107,36 @@ describe('AssetsPage (consultant)', () => {
     expect(screen.getByText('Inventário preenchido pelo cliente. Use-o para registar os riscos.')).toBeInTheDocument()
     expect(await screen.findByText('· registados pelo cliente')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Adicionar ativo' })).not.toBeInTheDocument()
+  })
+
+  it('says the risks could not be read, instead of "Sem riscos", and retries', async () => {
+    let fail = true
+    renderWithHost(<ConsultantAssetsPage />, {
+      url: '/portfolio/acme/assets',
+      host: { can: CONSULTANT, api: fakeApi({ ...inventory(), '/risk-assets/risks?page=0&pageSize=100': () => (fail ? new ApiError(500, '/risk-assets/risks', undefined, undefined) : page([])) }) },
+    })
+
+    expect(await screen.findByText('Não foi possível ler os riscos.')).toBeInTheDocument()
+    expect(screen.queryByText('Sem riscos')).not.toBeInTheDocument()
+
+    fail = false
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    expect((await screen.findAllByText('Sem riscos')).length).toBeGreaterThan(0)
+  })
+
+  it('keeps the page and an open drawer when a background read fails', async () => {
+    let fail = false
+    const { queryClient } = renderWithHost(<ClientAssetsPage />, {
+      url: '/org/acme/assets?asset=a1',
+      host: { can: RESPONSIBLE, api: fakeApi({ ...inventory(), [ASSET_LIST]: () => (fail ? new ApiError(500, ASSET_LIST, undefined, undefined) : page([ERP, NAS])) }) },
+    })
+    const dialog = await screen.findByRole('dialog', { name: 'ERP' })
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Responsável' }), { target: { value: 'Rui Santos' } })
+
+    fail = true
+    await queryClient.invalidateQueries()
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+
+    expect(within(screen.getByRole('dialog', { name: 'ERP' })).getByRole('textbox', { name: 'Responsável' })).toHaveValue('Rui Santos')
   })
 })

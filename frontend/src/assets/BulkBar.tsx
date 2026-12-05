@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Trash2, X } from 'lucide-react'
 import { useHost } from '@alinha/plugin-sdk'
-import { Button, Select, useToast } from '@alinha/ui'
+import { Button, Modal, Select, useToast } from '@alinha/ui'
 import { toUpdate, valuesFromAsset, type AssetFormValues } from './assetFormModel'
 import { ASSET_KEYS, CRITICALITY_OPTIONS, type Asset, type Criticality } from './types'
 
@@ -66,16 +66,25 @@ export function BulkBar({ selected, owners, onDone }: Props) {
         </div>
       )}
       <div className="ml-auto flex items-center gap-2">
-        {can('asset', 'delete') && (confirm
-          ? (
-              <Button size="sm" variant="danger" loading={busy}
-                onClick={() => void run((a) => api(`/risk-assets/assets/${a.id}`, { method: 'DELETE' }), `${n} ${plural(n)} ${n === 1 ? 'removido' : 'removidos'}`, ['removido', 'removidos'])}>
-                Confirmar remoção
-              </Button>
-            )
-          : <Button size="sm" variant="inverse" icon={<Trash2 className="size-4" aria-hidden />} onClick={() => setConfirm(true)}>Remover</Button>)}
+        {can('asset', 'delete') && (
+          <Button size="sm" variant="inverse" icon={<Trash2 className="size-4" aria-hidden />} disabled={busy} onClick={() => setConfirm(true)}>Remover</Button>
+        )}
         <button type="button" onClick={() => onDone([])} aria-label="Limpar seleção" className="rounded-full p-1.5 text-brand-soft hover:bg-brand"><X className="size-4" aria-hidden /></button>
       </div>
+      {/* A dialog, not a second button in the same place: a double click cannot confirm, and the selection cannot
+          change while it is open. There is no restore. */}
+      <Modal open={confirm} onOpenChange={(o) => !o && !busy && setConfirm(false)}
+        title={n === 1 ? 'Remover 1 ativo?' : `Remover ${n} ativos?`}
+        description={`${n === 1 ? 'Sai' : 'Saem'} do inventário e da Lista de Ativos, e não ${n === 1 ? 'pode' : 'podem'} ser recuperado${n === 1 ? '' : 's'}. Os riscos registados sobre ${n === 1 ? 'ele' : 'eles'} ficam sem ativo.`}
+        footer={(
+          <>
+            <Button variant="secondary" disabled={busy} onClick={() => setConfirm(false)}>Cancelar</Button>
+            <Button variant="danger" loading={busy}
+              onClick={() => void run((a) => api(`/risk-assets/assets/${a.id}`, { method: 'DELETE' }), `${n} ${plural(n)} ${n === 1 ? 'removido' : 'removidos'}`, ['removido', 'removidos'])}>
+              {n === 1 ? 'Remover 1 ativo' : `Remover ${n} ativos`}
+            </Button>
+          </>
+        )} />
     </div>
   )
 }

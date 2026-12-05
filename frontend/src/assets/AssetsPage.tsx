@@ -138,7 +138,8 @@ function AssetsPage({ area }: { area: Area }) {
   )
   const note = <Note className="mb-6">Este inventário é a base da análise de riscos e da Lista de Ativos que a empresa tem de comunicar ao CNCS.</Note>
 
-  if (assets.isError || services.isError) {
+  // Only when there is nothing to show: a failed background read keeps the page (and any open drawer) as it was.
+  if ((assets.isError && !assets.data) || (services.isError && !services.data)) {
     return <>{header}{note}<ErrorState error={assets.error ?? services.error} onRetry={() => { void assets.refetch(); void services.refetch() }} /></>
   }
   if (!assets.data || (services.isPending && services.fetchStatus !== 'idle')) {
@@ -153,7 +154,9 @@ function AssetsPage({ area }: { area: Area }) {
   const canSelect = !consultant && can('asset', 'edit')
   const byService = params.get('view') === 'services'
   const owners = [...new Set(all.map((a) => a.owner))].sort((a, b) => a.localeCompare(b, 'pt'))
-  const riskLevel = seeRisks ? (id: string) => topRisk(risks.data ?? [], id).level : undefined
+  // Without the register, "Sem riscos" would be a claim we cannot make: the column and the map wait for it.
+  const riskData = seeRisks ? risks.data : undefined
+  const riskLevel = riskData ? (id: string) => topRisk(riskData, id).level : undefined
   return (
     <>
       {header}
@@ -197,6 +200,14 @@ function AssetsPage({ area }: { area: Area }) {
           </div>
         )}
 
+        {seeRisks && risks.isError && !risks.data && (
+          <Note>
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>Não foi possível ler os riscos.</span>
+              <Button variant="link" onClick={() => void risks.refetch()}>Tentar de novo</Button>
+            </span>
+          </Note>
+        )}
         {canSelect && chosen.length > 0 && <BulkBar selected={chosen} owners={owners} onDone={setPicked} />}
         {byService && all.length > 0 ? (
           <ServiceMap assets={visible} services={allServices} topRisk={riskLevel} onOpen={(a) => update({ asset: a.id })} />
@@ -204,7 +215,7 @@ function AssetsPage({ area }: { area: Area }) {
           caption="Ativos da organização"
           data={visible}
           columns={columns(allServices, {
-            risks: seeRisks ? risks.data ?? [] : undefined,
+            risks: riskData,
             riskLink: consultant && can('risk', 'edit') ? (a) => registerRiskPath(organization?.slug ?? '', a.id) : undefined,
           })}
           getRowId={(a) => a.id}
@@ -231,10 +242,10 @@ function AssetsPage({ area }: { area: Area }) {
       {canCreate && params.get('new') === '1' && (
         <AssetDrawer key="new" asset={null} mode="new" services={allServices} area={area} onClose={() => update({ new: null })} />
       )}
-      {/* Keyed by version: after a save elsewhere, the drawer opens on the data and version just read. */}
+      {/* Keyed by id only: a background read must not reset what is being typed (the drawer keeps its version). */}
       {selected && (
-        <AssetDrawer key={`${selected.id}-${selected.version}`} asset={selected} mode="view" services={allServices}
-          risks={seeRisks ? risks.data ?? [] : undefined} area={area}
+        <AssetDrawer key={selected.id} asset={selected} mode="view" services={allServices}
+          risks={riskData} area={area}
           onClose={() => update({ asset: null })} />
       )}
     </>

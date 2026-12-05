@@ -95,6 +95,41 @@ describe('ServicesDrawer', () => {
     await waitFor(() => expect(within(table).getByText('ERP', { selector: 'td *, td' }).closest('tr')).toHaveTextContent('Vendas'))
   })
 
+  it('shows a name already taken (409 SERVICE_NAME_TAKEN) under the name field', async () => {
+    render(() => new ApiError(409, '/risk-assets/services', undefined, { code: 'SERVICE_NAME_TAKEN', detail: 'Já existe um serviço com este nome.' }))
+    const dialog = await drawer()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '+ Novo serviço crítico' }))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Nome do serviço' }), { target: { value: 'faturação' } })
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Responsável' }), { target: { value: 'Contabilidade' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar serviço' }))
+
+    const error = await within(dialog).findByText('Já existe um serviço com este nome.')
+    expect(within(dialog).getByRole('textbox', { name: 'Nome do serviço' })).toHaveAccessibleDescription(expect.stringContaining(error.textContent!))
+    expect(within(dialog).queryByText(/Alguém alterou/)).not.toBeInTheDocument()
+  })
+
+  it('after a version conflict, reloads the service before saving again', async () => {
+    let current = BILLING
+    const writes: Call[] = []
+    render((c) => { writes.push(c); return body(c).version === current.version ? { ...current, ...body(c) } : new ApiError(409, c.path, undefined, { code: 'VERSION_CONFLICT', detail: 'x' }) },
+      RESPONSIBLE, { [SERVICE_LIST]: () => page([current, PRODUCTION]) })
+    const dialog = await drawer()
+    current = { ...BILLING, version: BILLING.version + 1, owner: 'Contabilidade' }
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Editar Faturação' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar serviço' }))
+
+    expect(await within(dialog).findByText('Alguém alterou este serviço entretanto.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Guardar serviço' })).toBeDisabled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Recarregar o serviço' }))
+
+    await waitFor(() => expect(within(dialog).getByRole('textbox', { name: 'Responsável' })).toHaveValue('Contabilidade'))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar serviço' }))
+    expect(await screen.findByText('Serviço crítico guardado')).toBeInTheDocument()
+    expect(body(writes.at(-1)!).version).toBe(BILLING.version + 1)
+  })
+
   it('shows a duplicate name under the name field', async () => {
     render(() => new ApiError(422, '/risk-assets/services', undefined, {
       code: 'VALIDATION_FAILED', detail: 'Há dados por corrigir.', errors: [{ field: 'name', message: 'Já existe um serviço com este nome.' }],

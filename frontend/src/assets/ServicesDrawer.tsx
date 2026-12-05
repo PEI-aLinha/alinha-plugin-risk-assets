@@ -1,16 +1,19 @@
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Pencil, Trash2 } from 'lucide-react'
 import { ApiError, errorMessage, fieldErrors, useHost } from '@alinha/plugin-sdk'
 import { Avatar, Button, CriticalityBadge, Drawer, Field, Modal, Note, Segmented, TextInput, initialsOf, useToast } from '@alinha/ui'
 import { useDeleteService, useSaveService } from './queries'
-import { CRITICALITY_OPTIONS, type Asset, type Criticality, type CriticalService } from './types'
+import { ASSET_KEYS, CRITICALITY_OPTIONS, type Asset, type Criticality, type CriticalService } from './types'
 
-type Errors = { name?: string; owner?: string; general?: string }
+type Errors = { name?: string; owner?: string; general?: string; conflict?: boolean }
 
-const CONFLICT = 'Alguém alterou este serviço entretanto. Feche e volte a abrir para ver a versão atual.'
-
+/** The backend answers 409 for two reasons: a name already in use, or a stale version. */
 function serverErrors(error: unknown): Errors {
-  if (error instanceof ApiError && error.status === 409) return { general: CONFLICT }
+  if (error instanceof ApiError && error.status === 409) {
+    if (error.problem?.code === 'SERVICE_NAME_TAKEN') return { name: error.problem.detail ?? 'Já existe um serviço com este nome.' }
+    return { conflict: true }
+  }
   const fields = fieldErrors(error)
   const out: Errors = { name: fields.name, owner: fields.owner }
   if (!out.name && !out.owner) out.general = Object.values(fields)[0] ?? errorMessage(error)
@@ -24,6 +27,7 @@ function serverErrors(error: unknown): Errors {
 export function ServicesDrawer({ services, assets, onClose }: { services: CriticalService[]; assets: Asset[]; onClose: () => void }) {
   const { can } = useHost()
   const toast = useToast()
+  const client = useQueryClient()
   const save = useSaveService()
   const remove = useDeleteService()
   const [editing, setEditing] = useState<CriticalService | 'new' | null>(null)
@@ -54,6 +58,18 @@ export function ServicesDrawer({ services, assets, onClose }: { services: Critic
       onSuccess: () => { toast.show('Serviço crítico guardado'); setEditing(null) },
       onError: (e) => setErrors(serverErrors(e)),
     })
+  }
+
+  /** Reads the services again and puts the saved one in the form, replacing what was typed. */
+  const reload = async () => {
+    if (!editing || editing === 'new') return
+    await client.invalidateQueries({ queryKey: ASSET_KEYS.services })
+    const latest = client.getQueryData<CriticalService[]>([...ASSET_KEYS.services, 'all'])?.find((x) => x.id === editing.id)
+    if (latest) start(latest)
+    else {
+      toast.show('Este serviço já não existe.', 'info')
+      setEditing(null)
+    }
   }
 
   const doRemove = () => {
@@ -109,6 +125,15 @@ export function ServicesDrawer({ services, assets, onClose }: { services: Critic
           )}
           {editing && (
             <form noValidate onSubmit={(e) => { e.preventDefault(); submit() }} className="mt-2 flex flex-col gap-4 rounded-[14px] bg-paper-soft p-4">
+              {errors.conflict && (
+                <Note>
+                  <span className="flex flex-col items-start gap-2">
+                    <span>Alguém alterou este serviço entretanto.</span>
+                    <span>Ao recarregar, o que escreveu aqui é substituído pelo que está guardado.</span>
+                    <Button variant="secondary" size="sm" onClick={() => void reload()}>Recarregar o serviço</Button>
+                  </span>
+                </Note>
+              )}
               {errors.general && <Note>{errors.general}</Note>}
               <Field label="Nome do serviço" error={errors.name}>
                 {(p) => <TextInput id={p.id} invalid={p.invalid} aria-describedby={p.describedBy} value={name} onChange={(e) => setName(e.target.value)} autoFocus />}
@@ -122,7 +147,7 @@ export function ServicesDrawer({ services, assets, onClose }: { services: Critic
               </div>
               <div className="flex justify-end gap-3">
                 <Button variant="secondary" onClick={() => setEditing(null)}>Cancelar</Button>
-                <Button type="submit" loading={save.isPending}>Guardar serviço</Button>
+                <Button type="submit" loading={save.isPending} disabled={errors.conflict}>Guardar serviço</Button>
               </div>
             </form>
           )}

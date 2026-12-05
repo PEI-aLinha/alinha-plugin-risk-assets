@@ -99,13 +99,16 @@ describe('bulk actions', () => {
     expect(writes.map(body).every((b) => b.owner === 'Equipa de TI')).toBe(true)
   })
 
-  it('removes the selected assets only after "Confirmar remoção"', async () => {
+  it('removes the selected assets only after confirming in a dialog with the count', async () => {
     const writes = render(() => undefined)
     const bar = await selectBoth()
 
+    // A double click: the second lands on the same button (behind the dialog), never on a confirmation.
     fireEvent.click(within(bar).getByRole('button', { name: 'Remover' }))
+    fireEvent.click(within(bar).getByRole('button', { name: 'Remover', hidden: true }))
     expect(writes).toHaveLength(0)
-    fireEvent.click(within(bar).getByRole('button', { name: 'Confirmar remoção' }))
+    const confirm = await screen.findByRole('dialog', { name: 'Remover 2 ativos?' })
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Remover 2 ativos' }))
 
     expect(await screen.findByText('2 ativos removidos')).toBeInTheDocument()
     expect(writes.map((w) => w.init?.method)).toEqual(['DELETE', 'DELETE'])
@@ -121,6 +124,15 @@ describe('bulk actions', () => {
     expect(await screen.findByText('1 de 2 ativos não foi alterado. Tente de novo.')).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Ações em massa' })).getByText('1 ativo selecionado')).toBeInTheDocument()
     expect(box('Selecionar NAS de cópias')).toBeChecked()
+  })
+
+  it('cancelling the dialog removes nothing', async () => {
+    const writes = render(() => undefined)
+    const bar = await selectBoth()
+    fireEvent.click(within(bar).getByRole('button', { name: 'Remover' }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Remover 2 ativos?' })).getByRole('button', { name: 'Cancelar' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Remover 2 ativos?' })).not.toBeInTheDocument())
+    expect(writes).toHaveLength(0)
   })
 
   it('clears the selection', async () => {
@@ -153,7 +165,7 @@ describe('bulk actions', () => {
     })
     const bar = await selectBoth()
     fireEvent.click(within(bar).getByRole('button', { name: 'Remover' }))
-    fireEvent.click(within(bar).getByRole('button', { name: 'Confirmar remoção' }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Remover 2 ativos?' })).getByRole('button', { name: 'Remover 2 ativos' }))
     await screen.findByText('2 ativos removidos')
     await waitFor(() => expect(reads).toBe(2))
   })

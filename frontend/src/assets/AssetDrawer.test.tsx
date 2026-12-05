@@ -2,7 +2,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@alinha/plugin-sdk'
 import { ClientAssetsPage } from './AssetsPage'
-import { ERP, NAS, inventory } from '../test/assetFixtures'
+import { page } from '../test/fixtures'
+import { ASSET_LIST, ERP, NAS, PRODUCTION, SERVICE_LIST, inventory } from '../test/assetFixtures'
 import { RESPONSIBLE, fakeApi, renderWithHost } from '../test/renderWithHost'
 
 type Call = { path: string; init?: RequestInit }
@@ -69,14 +70,89 @@ describe('AssetDrawer', () => {
     expect(body(writes[0])).toMatchObject({ version: ERP.version, owner: 'Rui Santos', serviceIds: ['s1', 's2'] })
   })
 
-  it('keeps the drawer open and explains a conflict with someone else\'s change', async () => {
-    render('/org/acme/assets?asset=a1', () => conflict)
+  it('after a conflict, blocks saving until the asset is reloaded, then saves with the new version', async () => {
+    let current = ERP
+    const writes: Call[] = []
+    renderWithHost(<ClientAssetsPage />, {
+      url: '/org/acme/assets?asset=a1',
+      host: {
+        can: RESPONSIBLE,
+        api: fakeApi({
+          ...inventory(),
+          [ASSET_LIST]: () => page([current, NAS]),
+          'PUT /risk-assets/assets/a1': (path: string, init?: RequestInit) => {
+            writes.push({ path, init })
+            return body({ path, init }).version === current.version ? { ...current, ...body({ path, init }) } : conflict
+          },
+        }),
+      },
+    })
+    const dialog = await screen.findByRole('dialog', { name: 'ERP' })
+    current = { ...ERP, version: ERP.version + 1, owner: 'Contabilidade' }
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar alterações' }))
+
+    expect(await within(dialog).findByText('Alguém alterou este ativo entretanto.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Guardar alterações' })).toBeDisabled()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Recarregar o ativo' }))
+
+    await waitFor(() => expect(within(dialog).getByRole('textbox', { name: 'Responsável' })).toHaveValue('Contabilidade'))
+    expect(within(dialog).queryByText('Alguém alterou este ativo entretanto.')).not.toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar alterações' }))
+    expect(await screen.findByText('Alterações guardadas')).toBeInTheDocument()
+    expect(body(writes[1]).version).toBe(ERP.version + 1)
+  })
+
+  it('keeps what was typed when the asset is read again in the background', async () => {
+    let current = ERP
+    const { queryClient } = renderWithHost(<ClientAssetsPage />, {
+      url: '/org/acme/assets?asset=a1',
+      host: { can: RESPONSIBLE, api: fakeApi({ ...inventory(), [ASSET_LIST]: () => page([current, NAS]) }) },
+    })
+    const dialog = await screen.findByRole('dialog', { name: 'ERP' })
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /Descrição/ }), { target: { value: 'Faturas e stock' } })
+
+    current = { ...ERP, version: ERP.version + 1 }
+    await queryClient.invalidateQueries()
+
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+    expect(within(screen.getByRole('dialog', { name: 'ERP' })).getByRole('textbox', { name: /Descrição/ })).toHaveValue('Faturas e stock')
+  })
+
+  it('drops a critical service removed meanwhile, instead of failing on every save', async () => {
+    const writes: Call[] = []
+    renderWithHost(<ClientAssetsPage />, {
+      url: '/org/acme/assets?asset=a1',
+      host: {
+        can: RESPONSIBLE,
+        api: fakeApi({
+          ...inventory({ [SERVICE_LIST]: page([PRODUCTION]) }),
+          'PUT /risk-assets/assets/a1': (path: string, init?: RequestInit) => {
+            writes.push({ path, init })
+            return body({ path, init }).serviceIds.includes('s1')
+              ? new ApiError(404, path, undefined, { code: 'SERVICE_NOT_FOUND', detail: 'Este serviço não existe ou foi apagado.' })
+              : { ...ERP, ...body({ path, init }) }
+          },
+        }),
+      },
+    })
     const dialog = await screen.findByRole('dialog', { name: 'ERP' })
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar alterações' }))
 
-    expect(await within(dialog).findByText('Alguém alterou este ativo entretanto. Feche e volte a abrir para ver a versão atual.')).toBeInTheDocument()
-    expect(screen.getByRole('dialog', { name: 'ERP' })).toBeInTheDocument()
+    expect(await screen.findByText('Alterações guardadas')).toBeInTheDocument()
+    expect(body(writes[0]).serviceIds).toEqual(['s2'])
+  })
+
+  it('offers "Guardar alterações" only on the Detalhe tab', async () => {
+    render('/org/acme/assets?asset=a1')
+    const dialog = await screen.findByRole('dialog', { name: 'ERP' })
+
+    fireEvent.mouseDown(within(dialog).getByRole('tab', { name: 'Histórico' }))
+
+    await waitFor(() => expect(within(dialog).queryByRole('button', { name: 'Guardar alterações' })).not.toBeInTheDocument())
+    expect(within(dialog).getByRole('button', { name: 'Fechar' })).toBeInTheDocument()
   })
 
   it('shows the server\'s field errors next to their fields', async () => {

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { ApiError, errorMessage, fieldErrors, useHost } from '@alinha/plugin-sdk'
 import { Button, CriticalityBadge, Drawer, Modal, Note, Tabs, useToast, type TabDef } from '@alinha/ui'
 import { DiscardDialog } from '../risks/DiscardDialog'
@@ -11,7 +12,7 @@ import {
 } from './assetFormModel'
 import { serviceNames } from './filterState'
 import { useDeleteAsset, useSaveAsset } from './queries'
-import { ASSET_TYPE_LABEL, type Asset, type CriticalService } from './types'
+import { ASSET_KEYS, ASSET_TYPE_LABEL, type Asset, type CriticalService } from './types'
 
 interface Props {
   /** null with mode `new`. */
@@ -25,11 +26,9 @@ interface Props {
 }
 
 const FORM_ID = 'asset-form'
-const CONFLICT = 'Alguém alterou este ativo entretanto. Feche e volte a abrir para ver a versão atual.'
 
 /** The server's answer to a save: messages next to fields, or one message for the whole form. */
 function serverErrors(error: unknown): { fields: AssetErrors; general: string | null } {
-  if (error instanceof ApiError && error.status === 409) return { fields: {}, general: CONFLICT }
   const fields: AssetErrors = {}
   const others: string[] = []
   for (const [field, message] of Object.entries(fieldErrors(error))) {
@@ -46,13 +45,19 @@ function serverErrors(error: unknown): { fields: AssetErrors; general: string | 
 export function AssetDrawer({ asset, mode, services, risks, area, onClose }: Props) {
   const { can, organization } = useHost()
   const toast = useToast()
+  const client = useQueryClient()
   const save = useSaveAsset()
   const remove = useDeleteAsset()
   const editable = mode === 'new' ? can('asset', 'create') : can('asset', 'edit')
-  const [initial] = useState<AssetFormValues>(() => (asset ? valuesFromAsset(asset) : emptyValues()))
+  // The asset as it was when the form was filled: its version is the one sent. A background read changes the `asset`
+  // prop but never the form; a stale version comes back as a 409, and the person chooses to reload.
+  const [base, setBase] = useState(asset)
+  const [initial, setInitial] = useState<AssetFormValues>(() => (asset ? valuesFromAsset(asset) : emptyValues()))
   const [values, setValues] = useState(initial)
   const [errors, setErrors] = useState<AssetErrors>({})
   const [general, setGeneral] = useState<string | null>(null)
+  const [conflict, setConflict] = useState(false)
+  const [tab, setTab] = useState('detail')
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [confirmRemove, setConfirmRemove] = useState(false)
   const dirty = editable && JSON.stringify(values) !== JSON.stringify(initial)
@@ -68,17 +73,48 @@ export function AssetDrawer({ asset, mode, services, risks, area, onClose }: Pro
     setErrors(own)
     setGeneral(null)
     if (Object.keys(own).length > 0) return
-    save.mutate({ id: asset?.id, body: asset ? toUpdate(values, asset.version) : toInput(values) }, {
+    // A service removed meanwhile has no checkbox left to untick: send only the ones that still exist.
+    const sent = { ...values, serviceIds: values.serviceIds.filter((id) => services.some((x) => x.id === id)) }
+    save.mutate({ id: base?.id, body: base ? toUpdate(sent, base.version) : toInput(sent) }, {
       onSuccess: (saved) => {
         toast.show(mode === 'new' ? `Ativo "${saved.name}" registado` : 'Alterações guardadas')
         onClose()
       },
       onError: (error) => {
+        if (error instanceof ApiError && error.status === 409) {
+          setConflict(true)
+          return
+        }
+        // Our list of services is older than the server's: read it again, so the next save leaves the removed one out.
+        if (error instanceof ApiError && error.problem?.code === 'SERVICE_NOT_FOUND') {
+          void client.invalidateQueries({ queryKey: ASSET_KEYS.services })
+          setErrors({ serviceIds: 'Um dos serviços escolhidos foi removido entretanto. Verifique a lista e guarde de novo.' })
+          return
+        }
         const server = serverErrors(error)
         setErrors(server.fields)
         setGeneral(server.general)
       },
     })
+  }
+
+  /** Reads the asset again and puts the saved version in the form, replacing what was typed. */
+  const reload = async () => {
+    if (!base) return
+    await client.invalidateQueries({ queryKey: ASSET_KEYS.assets })
+    const latest = client.getQueryData<Asset[]>([...ASSET_KEYS.assets, 'all'])?.find((a) => a.id === base.id)
+    if (!latest) {
+      toast.show('Este ativo já não existe.', 'info')
+      onClose()
+      return
+    }
+    const fresh = valuesFromAsset(latest)
+    setBase(latest)
+    setInitial(fresh)
+    setValues(fresh)
+    setErrors({})
+    setGeneral(null)
+    setConflict(false)
   }
 
   const doRemove = () => {
@@ -112,6 +148,15 @@ export function AssetDrawer({ asset, mode, services, risks, area, onClose }: Pro
 
   const form = (
     <FormShell id={FORM_ID} onSubmit={submit}>
+      {conflict && (
+        <Note className="mb-4">
+          <span className="flex flex-col items-start gap-2">
+            <span>Alguém alterou este ativo entretanto.</span>
+            <span>Ao recarregar, o que escreveu aqui é substituído pelo que está guardado.</span>
+            <Button variant="secondary" size="sm" onClick={() => void reload()}>Recarregar o ativo</Button>
+          </span>
+        </Note>
+      )}
       {general && <Note className="mb-4">{general}</Note>}
       <AssetFields id="asset" values={values} onChange={change} services={services} errors={errors} />
     </FormShell>
@@ -129,7 +174,7 @@ export function AssetDrawer({ asset, mode, services, risks, area, onClose }: Pro
       </>
     )
   }
-  if (!asset) return null
+  if (!asset || !base) return null
 
   const tabs: TabDef[] = [{ value: 'detail', label: 'Detalhe', content: editable ? form : <ReadOnlyDetail asset={asset} services={services} /> }]
   if (risks) {
@@ -146,13 +191,18 @@ export function AssetDrawer({ asset, mode, services, risks, area, onClose }: Pro
       <Drawer open onOpenChange={(o) => !o && requestClose()} eyebrow={`${ASSET_TYPE_LABEL[asset.type]} · ${serviceNames(asset, services)}`}
         title={asset.name} chip={<CriticalityBadge level={asset.criticality} />}
         footer={editable ? (
-          <>
-            {can('asset', 'delete') && <Button variant="ghost" className="mr-auto max-sm:mr-0" onClick={() => setConfirmRemove(true)}>Remover</Button>}
-            <Button variant="secondary" onClick={requestClose}>Cancelar</Button>
-            <Button type="submit" form={FORM_ID} loading={save.isPending}>Guardar alterações</Button>
-          </>
+          tab === 'detail'
+            ? (
+                <>
+                  {can('asset', 'delete') && <Button variant="ghost" className="mr-auto max-sm:mr-0" onClick={() => setConfirmRemove(true)}>Remover</Button>}
+                  <Button variant="secondary" onClick={requestClose}>Cancelar</Button>
+                  <Button type="submit" form={FORM_ID} loading={save.isPending} disabled={conflict}>Guardar alterações</Button>
+                </>
+              )
+            // The form is not mounted on the other tabs, so there is nothing to save from there.
+            : <Button variant="secondary" onClick={requestClose}>Fechar</Button>
         ) : undefined}>
-        <Tabs tabs={tabs} />
+        <Tabs tabs={tabs} value={tab} onValueChange={setTab} />
       </Drawer>
     </>
   )
