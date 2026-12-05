@@ -42,6 +42,13 @@ describe('riskForm', () => {
     expect(toInput({ ...form, treatment: 'accept', acceptanceJustification: 'x', actionIds: ['a'] }).actionIds).toEqual([])
   })
 
+  it('names the chosen roadmap only when it proposes new actions', () => {
+    const form = { ...emptyForm(), threat: 'Ransomware', likelihood: 2, impact: 3, treatment: 'mitigate' as const }
+    expect(toInput({ ...form, proposedActions: ['Medir o tempo de resposta'] }, 'soc-cmm').roadmapFramework).toBe('soc-cmm')
+    expect(toInput({ ...form, proposedActions: ['Medir o tempo de resposta'] })).not.toHaveProperty('roadmapFramework')
+    expect(toInput({ ...form, actionIds: ['a'] }, 'soc-cmm')).not.toHaveProperty('roadmapFramework')
+  })
+
   it('compares the linked actions as a set', () => {
     const form = { ...emptyForm(), actionIds: ['a', 'b'] }
     expect(isSameForm(form, { ...form, actionIds: ['b', 'a'] })).toBe(true)

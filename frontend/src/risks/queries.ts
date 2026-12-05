@@ -2,7 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { ApiError, useApiMutation, useApiQuery, useHost } from '@alinha/plugin-sdk'
 import {
   KEYS, type Asset, type Risk, type RiskInput, type RiskMatrixConfig, type RiskOwner, type RiskUpdate, type Roadmap,
+  type RoadmapSummary,
 } from './types'
+import { useRoadmapFramework } from './roadmapFramework'
 
 /** The API's largest page (ADR 0003). */
 export const PAGE_SIZE = 100
@@ -50,22 +52,45 @@ export const useUpdateRisk = (id: string) =>
   useApiMutation<RiskUpdate, Risk>({ method: 'PUT', path: `/risk-assets/risks/${id}`, invalidates: [KEYS.risks, KEYS.roadmap] })
 
 /**
- * The organization's current roadmap, ranked by its risks (assessment plugin, `GET /assessment/roadmap`). Only for
- * whoever has `roadmap:read`; `null` when there is no roadmap yet (`404`).
+ * The organization's current roadmap of the chosen framework ([useRoadmapFramework]; the server's default without
+ * one), ranked by its risks (assessment plugin, `GET /assessment/roadmap`). Only for whoever has `roadmap:read`;
+ * `null` when there is no roadmap yet (`404`).
  */
 export function useRoadmap() {
   const { api, can } = useHost()
+  const framework = useRoadmapFramework()
   const enabled = can('roadmap', 'read')
+  const path = framework ? `/assessment/roadmap?framework=${encodeURIComponent(framework)}` : '/assessment/roadmap'
   return useQuery<Roadmap | null>({
-    queryKey: [...KEYS.roadmap],
+    queryKey: [...KEYS.roadmap, framework ?? 'default'],
     queryFn: async ({ signal }) => {
       try {
-        return await api<Roadmap>('/assessment/roadmap', { signal })
+        return await api<Roadmap>(path, { signal })
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) return null
         throw e
       }
     },
     enabled,
+  })
+}
+
+/**
+ * The frameworks that have a roadmap (`GET /assessment/roadmaps`), NIS2/QNRCS first. Empty when the list cannot be
+ * read: the register then works on the default roadmap, as before roadmaps were per framework.
+ */
+export function useRoadmaps() {
+  const { api, can } = useHost()
+  return useQuery<RoadmapSummary[]>({
+    queryKey: [...KEYS.roadmaps],
+    queryFn: async ({ signal }) => {
+      try {
+        return await api<RoadmapSummary[]>('/assessment/roadmaps', { signal })
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return []
+        throw e
+      }
+    },
+    enabled: can('roadmap', 'read'),
   })
 }

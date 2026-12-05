@@ -100,8 +100,11 @@ export function validate(
   return errors
 }
 
-/** The request body. Call only on a form without [validate] errors. */
-export const toInput = (form: RiskForm): RiskInput => ({
+/**
+ * The request body. Call only on a form without [validate] errors. [roadmapFramework]: the roadmap new actions go
+ * to; sent only with proposed actions, and only when one was chosen (the server's default otherwise).
+ */
+export const toInput = (form: RiskForm, roadmapFramework?: string): RiskInput => ({
   assetId: form.assetId,
   threat: form.threat.trim(),
   vulnerability: form.vulnerability.trim() || null,
@@ -113,6 +116,7 @@ export const toInput = (form: RiskForm): RiskInput => ({
   plainLanguage: form.plainLanguage.trim() || null,
   actionIds: form.treatment === 'mitigate' ? [...new Set(form.actionIds)] : [],
   proposedActions: form.treatment === 'mitigate' ? form.proposedActions : [],
+  ...(roadmapFramework && form.treatment === 'mitigate' && form.proposedActions.length > 0 ? { roadmapFramework } : {}),
 })
 
 const FIELDS = new Set<string>(STEPS.flatMap((s) => s.fields))

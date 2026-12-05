@@ -7,6 +7,7 @@ import { RiskHistory } from './RiskHistory'
 import { AssessFields, IdentifyFields, TreatFields } from './RiskFields'
 import { formOf, toInput, validate } from './riskForm'
 import { useAllAssets, useRiskOwners, useUpdateRisk } from './queries'
+import { useRoadmapFramework } from './roadmapFramework'
 import { serverErrors, useRiskFormState } from './useRiskFormState'
 import { KEYS, type Risk, type RiskMatrixConfig } from './types'
 
@@ -24,6 +25,7 @@ export function RiskEditDrawer({ risk, matrix, onClose }: { risk: Risk; matrix: 
   const assets = useAllAssets()
   const owners = useRiskOwners()
   const update = useUpdateRisk(risk.id)
+  const roadmapFramework = useRoadmapFramework()
   const queryClient = useQueryClient()
   const toast = useToast()
   const server = serverErrors(update.error)
@@ -35,7 +37,7 @@ export function RiskEditDrawer({ risk, matrix, onClose }: { risk: Risk; matrix: 
       state.fail(own)
       return
     }
-    update.mutate({ ...toInput(form), version: risk.version }, {
+    update.mutate({ ...toInput(form, roadmapFramework), version: risk.version }, {
       onSuccess: (saved) => {
         toast.show('Risco atualizado', 'success')
         onClose(saved)

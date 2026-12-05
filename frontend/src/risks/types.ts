@@ -12,6 +12,7 @@ export type AssetPage = components['schemas']['AssetPage']
 export type AssetType = components['schemas']['AssetType']
 export type Roadmap = components['schemas']['Roadmap']
 export type RoadmapAction = components['schemas']['RoadmapAction']
+export type RoadmapSummary = components['schemas']['RoadmapSummary']
 
 /** Query keys of the risk register; every one starts with the plugin id, so invalidating `risks` reaches them all. */
 export const KEYS = {
@@ -21,6 +22,8 @@ export const KEYS = {
   assets: ['risk-assets', 'assets'] as const,
   /** The assessment plugin's roadmap, read over HTTP (plugins never import each other). */
   roadmap: ['risk-assets', 'roadmap'] as const,
+  /** Which frameworks have a roadmap; under `roadmap`, so saving a risk refreshes it too. */
+  roadmaps: ['risk-assets', 'roadmap', 'list'] as const,
 }
 
 /** ISO/IEC 27005 treatment options, in the order the form shows them (wording from the prototype). */

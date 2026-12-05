@@ -4,6 +4,7 @@ import { DiscardDialog } from './DiscardDialog'
 import { AssessFields, IdentifyFields, TreatFields } from './RiskFields'
 import { emptyForm, firstStepWithError, STEPS, toInput, validate } from './riskForm'
 import { useAllAssets, useRegisterRisk, useRiskOwners } from './queries'
+import { useRoadmapFramework } from './roadmapFramework'
 import { serverErrors, useRiskFormState } from './useRiskFormState'
 import { WHOLE_ORGANIZATION, type Asset, type Risk, type RiskMatrixConfig } from './types'
 
@@ -24,6 +25,7 @@ export function RiskWizard({ matrix, assetId = null, onClose }: RiskWizardProps)
   const assets = useAllAssets()
   const owners = useRiskOwners()
   const register = useRegisterRisk()
+  const roadmapFramework = useRoadmapFramework()
   const toast = useToast()
   const server = serverErrors(register.error)
   const last = step === STEPS.length - 1
@@ -41,7 +43,7 @@ export function RiskWizard({ matrix, assetId = null, onClose }: RiskWizardProps)
       setStep(step + 1)
       return
     }
-    register.mutate(toInput(form), {
+    register.mutate(toInput(form, roadmapFramework), {
       onSuccess: (risk) => {
         toast.show(`Risco "${risk.threat}" registado`, 'success')
         onClose(risk)
