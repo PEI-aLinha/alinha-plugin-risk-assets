@@ -85,13 +85,16 @@ describe('RiskWizard', () => {
     fireEvent.click(await within(dialog).findByRole('checkbox', { name: /Ativar dois fatores/ }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Registar risco' }))
 
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Novo risco' })).not.toBeInTheDocument(),
-      { timeout: SAVE_WAIT_MS })
+    // The toast is shown just before the drawer closes: waiting for it gives the close the CI's time, not the default 1 s.
+    expect(await screen.findByText('Risco "Ransomware no servidor" registado', {}, { timeout: SAVE_WAIT_MS })).toBeInTheDocument()
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: 'Novo risco' })).not.toBeInTheDocument(),
+      { timeout: SAVE_WAIT_MS },
+    )
     expect(sentBody(api)).toEqual({
       assetId: SERVER, threat: 'Ransomware no servidor', vulnerability: null, likelihood: 2, impact: 3, treatment: 'mitigate', ownerId: null,
       acceptanceJustification: null, plainLanguage: null, actionIds: [ACT_MFA], proposedActions: [],
     })
-    expect(await screen.findByText('Risco "Ransomware no servidor" registado')).toBeInTheDocument()
   })
 
   it('shows the level the system will calculate', async () => {
