@@ -14,14 +14,14 @@ permissions:
 
 jobs:
   ci:
-    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@feat/7-asset-export
+    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@claude/ecstatic-dijkstra-e91i6p
     with:
       plugin-path: plugins/feature/risk-assets
       gradle-project: risk-assets
       npm-package: "@alinha/plugin-risk-assets"
-      # Coordinated change with alinha#307 (@alinha/ui DiscardDialog, nav mobileOrder, SDK search entries): back to
-      # main before merging.
+      # Coordinated change with the main repo's branch of the same name: back to main before merging.
       main-ref: claude/ecstatic-dijkstra-e91i6p
+      # main before merging.
     secrets:
       ALINHA_READ_TOKEN: ${{ secrets.ALINHA_READ_TOKEN }}   # private repos only
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
