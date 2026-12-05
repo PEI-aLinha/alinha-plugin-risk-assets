@@ -33,6 +33,7 @@ class RiskOwnersIntegrationTest {
 
     @Autowired private lateinit var mvc: MockMvc
     @Autowired private lateinit var membership: FakeMembership
+    @Autowired private lateinit var directory: FakeUserDirectory
 
     private lateinit var tenant: UUID
     private val rui = UUID.randomUUID()
@@ -43,11 +44,14 @@ class RiskOwnersIntegrationTest {
         tenant = UUID.randomUUID()
         membership.add(tenant, rui.toString(), "Rui Silva", role = "responsible")
         membership.add(tenant, pedro.toString(), null, email = "pedro@empresa.pt")
+        directory.name(rui.toString(), "Rui Silva")
+        directory.name(pedro.toString(), "Utilizador sem nome")
     }
 
     @AfterEach
     fun providerBack() {
         membership.failing = false
+        directory.reset()
     }
 
     private fun token(role: String, tenant: UUID) = "Bearer $role.${UUID.randomUUID()}.$tenant"
@@ -87,10 +91,36 @@ class RiskOwnersIntegrationTest {
             jsonPath("$.length()") { value(2) }
             jsonPath("$[0].id") { value(rui.toString()) }
             jsonPath("$[0].name") { value("Rui Silva") }
-            // No name: the email stands in as the name, and is not a field of its own.
-            jsonPath("$[1].name") { value("pedro@empresa.pt") }
+            // No name: the core's neutral label, never the email (least privilege: a consultant with only risk:read).
+            jsonPath("$[1].name") { value("Utilizador sem nome") }
             jsonPath("$[1].email") { doesNotExist() }
             jsonPath("$[1].role") { doesNotExist() }
+        }
+    }
+
+    @Test
+    fun `names come from the core's user directory, as everywhere else in the app (alinha#204)`() {
+        directory.name(rui.toString(), "Rui Silva Costa")
+
+        read(OWNERS).andExpect {
+            status { isOk() }
+            jsonPath("$[0].name") { value("Rui Silva Costa") }
+        }
+    }
+
+    @Test
+    fun `an empty organization needs no names`() {
+        read(OWNERS, tenant = UUID.randomUUID()).andExpect { status { isOk() } }
+        assertThat(directory.calls).isZero()
+    }
+
+    @Test
+    fun `when the names cannot be read the consultant is told to try again`() {
+        directory.failing = true
+
+        read(OWNERS).andExpect {
+            status { isServiceUnavailable() }
+            jsonPath("$.code") { value("IDENTITY_UNAVAILABLE") }
         }
     }
 
