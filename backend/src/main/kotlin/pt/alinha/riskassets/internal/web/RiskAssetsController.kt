@@ -9,8 +9,8 @@ import pt.alinha.core.access.RequiresPermission
 @RequestMapping("/api/risk-assets")
 class RiskAssetsController {
 
-    /** Walking skeleton: proves the plugin is wired end to end. Every role may call it (`session:read`). */
-    @RequiresPermission("session")
+    /** Walking skeleton: proves the plugin is wired end to end. Every role may call it (`plugins:read`). */
+    @RequiresPermission("plugins")
     @GetMapping("/ping")
     fun ping() = mapOf("plugin" to "risk-assets", "status" to "ok")
 }
