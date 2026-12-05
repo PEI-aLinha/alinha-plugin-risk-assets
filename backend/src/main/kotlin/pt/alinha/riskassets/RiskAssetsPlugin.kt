@@ -36,6 +36,7 @@ class RiskAssetsPlugin : AlinhaPlugin {
         nav = listOf(
             NavEntry("Ativos", "assets", NavArea.CLIENT, resource = "asset", order = 50),
             NavEntry("Riscos", "risks", NavArea.CLIENT, resource = "risk", order = 55),
+            NavEntry("Ativos", "assets", NavArea.CONSULTANT, resource = "asset", order = 50),
             NavEntry("Riscos", "risks", NavArea.CONSULTANT, resource = "risk", order = 55),
         ),
     )
