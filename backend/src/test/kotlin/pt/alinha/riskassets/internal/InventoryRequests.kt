@@ -29,12 +29,14 @@ fun MockMvc.createAsset(
     type: String = "server",
     criticality: String = "high",
     serviceIds: List<String> = emptyList(),
+    description: String? = null,
 ): String {
     val ids = serviceIds.joinToString(",") { "\"$it\"" }
+    val text = description?.let { "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r") + "\"" } ?: "null"
     val body = post(ASSETS) {
         header("Authorization", "Bearer $token")
         contentType = MediaType.APPLICATION_JSON
-        content = """{"name":"$name","type":"$type","owner":"Rui","criticality":"$criticality","serviceIds":[$ids]}"""
+        content = """{"name":"$name","type":"$type","owner":"Rui","criticality":"$criticality","description":$text,"serviceIds":[$ids]}"""
     }.andExpect { status { isCreated() } }.andReturn().response.contentAsString
     return JsonPath.read(body, "$.id")
 }

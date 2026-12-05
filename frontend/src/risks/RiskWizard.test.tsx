@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@alinha/plugin-sdk'
 import { RisksPage } from './RisksPage'
-import { ASSETS, ERP, MATRIX, OWNERS, RISKS, RUI, SERVER, page } from '../test/fixtures'
+import { ASSETS, ERP, MATRIX, OWNERS, RISKS, RUI, SERVER, USER_NAMES, page } from '../test/fixtures'
 import { fakeApi, renderWithHost } from '../test/renderWithHost'
 
 const routes = (post: unknown = (_: string, init?: RequestInit) => ({ ...RISKS[0], ...JSON.parse(String(init?.body)), id: 'new' })) => ({
@@ -10,6 +10,7 @@ const routes = (post: unknown = (_: string, init?: RequestInit) => ({ ...RISKS[0
   '/risk-assets/risk-matrix': MATRIX,
   '/risk-assets/assets?page=0&pageSize=100': page(ASSETS),
   '/risk-assets/risk-owners': OWNERS,
+  'POST /users/names': USER_NAMES,
   'POST /risk-assets/risks': post,
 })
 
@@ -18,6 +19,11 @@ const open = async (url = '/portfolio/acme/risks?new=1', api = fakeApi(routes())
   const dialog = await screen.findByRole('dialog', { name: 'Novo risco' })
   return { ...view, api, dialog }
 }
+
+/** The drawer closes only after the POST and the refetch of the list: slower than 1 s on a busy CI runner. */
+const SAVE_TIMEOUT_MS = 5_000
+/** Two waits of SAVE_TIMEOUT_MS each: more than Vitest's default 5 s per test. */
+const SAVE_TEST_TIMEOUT_MS = 15_000
 
 const next = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole('button', { name: 'Seguinte' }))
 const threat = (dialog: HTMLElement) => within(dialog).getByRole('textbox', { name: 'Ameaça' })
@@ -33,7 +39,7 @@ async function toLastStep(dialog: HTMLElement) {
 }
 
 const sentBody = (api: ReturnType<typeof fakeApi>) => {
-  const call = api.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'POST')
+  const call = api.mock.calls.find(([path, init]) => path === '/risk-assets/risks' && (init as RequestInit | undefined)?.method === 'POST')
   return JSON.parse(String((call![1] as RequestInit).body))
 }
 
@@ -83,13 +89,17 @@ describe('RiskWizard', () => {
     fireEvent.click(within(dialog).getByRole('radio', { name: /Mitigar/ }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Registar risco' }))
 
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Novo risco' })).not.toBeInTheDocument())
+    // The toast is shown just before the drawer closes: waiting for it gives the close the CI's time, not the default 1 s.
+    expect(await screen.findByText('Risco "Ransomware no servidor" registado', {}, { timeout: SAVE_TIMEOUT_MS })).toBeInTheDocument()
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: 'Novo risco' })).not.toBeInTheDocument(),
+      { timeout: SAVE_TIMEOUT_MS },
+    )
     expect(sentBody(api)).toEqual({
       assetId: SERVER, threat: 'Ransomware no servidor', vulnerability: null, likelihood: 2, impact: 3, treatment: 'mitigate', ownerId: null,
       acceptanceJustification: null, plainLanguage: null,
     })
-    expect(await screen.findByText('Risco "Ransomware no servidor" registado')).toBeInTheDocument()
-  })
+  }, SAVE_TEST_TIMEOUT_MS)
 
   it('shows the level the system will calculate', async () => {
     const { dialog } = await open()

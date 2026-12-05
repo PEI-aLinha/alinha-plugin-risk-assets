@@ -33,4 +33,7 @@ interface CriticalServiceRepository : Repository<CriticalServiceEntity, UUID> {
     fun findAllByIdIn(ids: Collection<UUID>): List<CriticalServiceEntity>
 
     fun findAllBy(pageable: Pageable): Page<CriticalServiceEntity>
+
+    /** Every critical service of the current organization, by name then id, for the CSV export (risk-assets#7). */
+    fun findAllByOrderByNameAscIdAsc(): List<CriticalServiceEntity>
 }
