@@ -39,6 +39,15 @@ export const ASSETS: Asset[] = [
 ]
 
 export const OWNERS: RiskOwner[] = [{ id: RUI, name: 'Rui Santos' }]
+/** A former owner: still on a risk, no longer a member. */
+export const ANA = 'b0000000-0000-4000-8000-000000000002'
+/** `POST /users/names` as the core answers it (alinha#204): a member by name, a former member as removed. */
+export const USER_NAMES = {
+  names: {
+    [RUI]: { name: 'Rui Santos', kind: 'person' },
+    [ANA]: { name: 'Utilizador removido', kind: 'removed' },
+  },
+}
 
 export const risk = (over: Partial<Risk>): Risk => ({
   id: 'r0000000-0000-4000-8000-000000000000',

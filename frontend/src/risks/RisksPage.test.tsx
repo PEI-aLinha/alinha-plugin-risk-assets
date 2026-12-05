@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@alinha/plugin-sdk'
 import { RisksPage } from './RisksPage'
-import { ASSETS, MATRIX, MATRIX_5X5, OWNERS, RISKS, page, risk } from '../test/fixtures'
+import { ANA, ASSETS, MATRIX, MATRIX_5X5, OWNERS, RISKS, USER_NAMES, page, risk } from '../test/fixtures'
 import { RESPONSIBLE, fakeApi, renderWithHost } from '../test/renderWithHost'
 
 const LIST = '/risk-assets/risks?page=0&pageSize=100'
@@ -13,6 +13,7 @@ const routes = (over: Record<string, unknown> = {}) => ({
   '/risk-assets/risk-matrix': MATRIX,
   [ASSET_LIST]: page(ASSETS),
   '/risk-assets/risk-owners': OWNERS,
+  'POST /users/names': USER_NAMES,
   ...over,
 })
 
@@ -39,7 +40,7 @@ describe('RisksPage', () => {
     const [first, , third] = within(table).getAllByRole('row').slice(1)
     expect(within(first).getByText('Servidor de produção')).toBeInTheDocument()
     expect(within(first).getByText('Mitigar')).toBeInTheDocument()
-    expect(within(first).getByText('Rui Santos')).toBeInTheDocument()
+    expect(await within(first).findByText('Rui Santos')).toBeInTheDocument()
     expect(within(third).getByText('Toda a organização')).toBeInTheDocument()
     expect(within(third).getByText('Aceitar')).toBeInTheDocument()
     expect(within(first).getByText('Ransomware no servidor de produção')).toBeInTheDocument()
@@ -147,7 +148,7 @@ describe('RisksPage', () => {
     const drawer = await screen.findByRole('dialog', { name: 'Um vírus pode parar a produção durante dias.' })
     expect(within(drawer).getByText('Ransomware no servidor de produção')).toBeInTheDocument()
     expect(within(drawer).getByText('Média × Alto = 6 (probabilidade × impacto)')).toBeInTheDocument()
-    expect(within(drawer).getByText('Rui Santos')).toBeInTheDocument()
+    expect(await within(drawer).findByText('Rui Santos')).toBeInTheDocument()
     expect(within(drawer).queryByRole('textbox')).not.toBeInTheDocument()
     expect(within(drawer).queryByRole('button', { name: 'Guardar alterações' })).not.toBeInTheDocument()
   })
@@ -192,5 +193,33 @@ describe('RisksPage', () => {
     })
     const table = await screen.findByRole('table', { name: /Riscos registados/ })
     expect(within(table).getAllByRole('row')).toHaveLength(4)
+  })
+
+  it('names a former owner from the directory, not from the current members (risk-assets#26)', async () => {
+    const former = risk({ id: 'r9', threat: 'Fuga de dados de clientes', ownerId: ANA })
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes({ [LIST]: page([former]) })) } })
+
+    const table = await screen.findByRole('table', { name: /Riscos registados/ })
+    expect(await within(table).findByText('Utilizador removido')).toBeInTheDocument()
+  })
+
+  it('asks the directory for the owners of the register, once', async () => {
+    const api = fakeApi(routes())
+    renderWithHost(<RisksPage />, { host: { api } })
+
+    await screen.findByRole('table', { name: /Riscos registados/ })
+    await waitFor(() => expect(api.mock.calls.filter(([p]) => p === '/users/names')).toHaveLength(1))
+    const [, init] = api.mock.calls.find(([p]) => p === '/users/names')!
+    expect(JSON.parse((init as RequestInit).body as string)).toEqual({ subjects: [OWNERS[0].id] })
+  })
+
+  it('still shows the register, never an id, when the names cannot be read', async () => {
+    renderWithHost(<RisksPage />, {
+      host: { api: fakeApi(routes({ 'POST /users/names': new ApiError(503, 'x', undefined, { code: 'IDENTITY_UNAVAILABLE', detail: 'x' }) })) },
+    })
+
+    const table = await screen.findByRole('table', { name: /Riscos registados/ })
+    await waitFor(() => expect(rows()[0]).toHaveTextContent('Utilizador'))
+    expect(table).not.toHaveTextContent(OWNERS[0].id)
   })
 })

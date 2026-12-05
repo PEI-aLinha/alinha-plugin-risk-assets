@@ -1,6 +1,6 @@
 import { definePlugin } from '@alinha/plugin-sdk'
 import { Boxes, Grid3x3 } from 'lucide-react'
-import { RiskAssetsPage } from './pages/RiskAssetsPage'
+import { ClientAssetsPage, ConsultantAssetsPage } from './assets/AssetsPage'
 import { RisksPage } from './risks/RisksPage'
 import { useRiskAssetsSearch } from './search'
 
@@ -13,7 +13,8 @@ import { useRiskAssetsSearch } from './search'
  * (UI requirement in the technical report). Paths are in English.
  *
  * The risk register needs `risk:read`: the consultant edits it, the Designated Officer reads it, and an analyst
- * sees neither the menu entry nor the page (least privilege, docs/rbac.md).
+ * sees neither the menu entry nor the page (least privilege, docs/rbac.md). The inventory needs `asset:read`: the
+ * Designated Officer and analysts fill it in, the consultant reads it to register risks.
  */
 const risks = { path: 'risks', handle: { title: 'Riscos', resource: 'risk' }, Component: RisksPage }
 
@@ -22,14 +23,18 @@ export default definePlugin({
   name: 'Risk & Assets',
   routes: {
     client: [
-      { path: 'assets', handle: { title: 'Ativos', resource: 'asset' }, Component: RiskAssetsPage },
+      { path: 'assets', handle: { title: 'Ativos', resource: 'asset' }, Component: ClientAssetsPage },
       risks,
     ],
-    consultant: [risks],
+    consultant: [
+      { path: 'assets', handle: { title: 'Ativos', resource: 'asset' }, Component: ConsultantAssetsPage },
+      risks,
+    ],
   },
   useSearchEntries: useRiskAssetsSearch,
   nav: [
     { label: 'Ativos', path: 'assets', area: 'client', icon: Boxes, resource: 'asset', order: 50, mobileOrder: 30 },
+    { label: 'Ativos', path: 'assets', area: 'consultant', icon: Boxes, resource: 'asset', order: 50 },
     { label: 'Riscos', path: 'risks', area: 'client', icon: Grid3x3, resource: 'risk', order: 55, mobileOrder: 40 },
     { label: 'Riscos', path: 'risks', area: 'consultant', icon: Grid3x3, resource: 'risk', order: 55 },
   ],
