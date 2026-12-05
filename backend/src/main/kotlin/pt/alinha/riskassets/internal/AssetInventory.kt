@@ -22,6 +22,7 @@ import pt.alinha.riskassets.internal.persistence.AssetEntity
 import pt.alinha.riskassets.internal.persistence.AssetRepository
 import pt.alinha.riskassets.internal.persistence.CriticalServiceEntity
 import pt.alinha.riskassets.internal.persistence.CriticalServiceRepository
+import pt.alinha.riskassets.internal.persistence.RiskRepository
 import java.time.Instant
 import java.util.UUID
 
@@ -35,6 +36,7 @@ data class AssetFilter(val type: AssetType? = null, val criticality: Criticality
 class AssetInventory(
     private val assets: AssetRepository,
     private val services: CriticalServiceRepository,
+    private val risks: RiskRepository,
     private val audit: AuditTrail,
     private val tenants: TenantContext,
     private val correlation: CorrelationContext,
@@ -95,6 +97,8 @@ class AssetInventory(
     @Transactional
     fun delete(id: UUID) {
         val entity = assets.findOneById(id) ?: throw AssetNotFoundException()
+        // The database refuses it too (composite foreign key); this gives the person a reason instead of a 500.
+        if (risks.existsByAssetId(id)) throw AssetInUseException()
         assets.delete(entity)
         audit.record("asset.deleted", ASSET_ENTITY_TYPE, id.toString(), emptyMap())
     }

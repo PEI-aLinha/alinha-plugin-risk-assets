@@ -16,6 +16,7 @@ import pt.alinha.riskassets.internal.domain.RiskInput
 import pt.alinha.riskassets.internal.domain.RiskMatrix
 import pt.alinha.riskassets.internal.domain.RiskValidator
 import pt.alinha.riskassets.internal.domain.Validation
+import pt.alinha.riskassets.internal.persistence.AssetRepository
 import pt.alinha.riskassets.internal.persistence.RiskEntity
 import pt.alinha.riskassets.internal.persistence.RiskRepository
 import java.time.Instant
@@ -31,6 +32,7 @@ private val REGISTER_ORDER = Sort.by(Sort.Order.desc("score"), Sort.Order.desc("
 @EnableConfigurationProperties(RiskMatrix::class)
 class RiskService(
     private val risks: RiskRepository,
+    private val assets: AssetRepository,
     private val matrix: RiskMatrix,
     private val audit: AuditTrail,
     private val events: ApplicationEventPublisher,
@@ -99,8 +101,20 @@ class RiskService(
         return saved.toView(matrix)
     }
 
+    /**
+     * The `assetId` error, if the asset is not one of the organization's (alinha#238). The lookup carries the tenant
+     * restriction, so another organization's asset and a missing one are the same error. An asset sent back unchanged
+     * is accepted without a lookup.
+     */
+    private fun assetErrors(assetId: UUID?, stored: UUID?): List<FieldError> =
+        if (assetId == null || assetId == stored || assets.findOneById(assetId) != null) {
+            emptyList()
+        } else {
+            listOf(FieldError("assetId", "Escolha um ativo desta organização."))
+        }
+
     private fun validated(input: RiskInput, extraErrors: List<FieldError> = emptyList(), stored: RiskData? = null): RiskData =
-        when (val result = RiskValidator.validate(input, matrix, extraErrors, stored)) {
+        when (val result = RiskValidator.validate(input, matrix, extraErrors + assetErrors(input.assetId, stored?.assetId), stored)) {
             is Validation.Valid -> result.value
             is Validation.Invalid -> throw InvalidRiskException(result.errors)
         }
