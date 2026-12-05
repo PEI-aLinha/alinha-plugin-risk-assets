@@ -17,7 +17,7 @@ export function MatrixCard({ matrix, risks, selected, onSelect }: MatrixCardProp
     <Card className="flex flex-col gap-4 p-5" aria-labelledby="risk-matrix-title">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="risk-matrix-title" className="text-[1.125rem] font-bold text-ink">
-          Matriz de risco <span className="text-[0.875rem] font-semibold text-muted">{matrix.likelihood.length}×{matrix.impact.length}</span>
+          Matriz de risco <span className="text-[0.8125rem] font-semibold text-muted">{matrix.likelihood.length}×{matrix.impact.length}</span>
         </h2>
         <ul className="flex flex-wrap items-center gap-3" aria-label="Riscos por nível">
           {LEVELS.map((level) => (
@@ -28,7 +28,7 @@ export function MatrixCard({ matrix, risks, selected, onSelect }: MatrixCardProp
           ))}
         </ul>
       </div>
-      <p className="text-[0.875rem] text-ink-soft">
+      <p className="text-[0.9375rem] text-ink-soft">
         Cada quadrado conta os riscos com essa probabilidade (linhas) e esse impacto (colunas). Quanto mais acima e à
         direita, mais grave. Clique num quadrado para filtrar a lista.
       </p>
