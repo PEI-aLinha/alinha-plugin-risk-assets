@@ -158,11 +158,13 @@ class FakeRoadmap(private val tenants: TenantContext) : RoadmapActions {
     }
 
     private val proposals = ConcurrentHashMap<TenantId, List<String>>()
+    private val frameworks = ConcurrentHashMap<TenantId, List<String?>>()
     private val withoutRoadmap = ConcurrentHashMap.newKeySet<TenantId>()
 
     fun reset(tenant: UUID) {
         actions.remove(TenantId(tenant))
         proposals.remove(TenantId(tenant))
+        frameworks.remove(TenantId(tenant))
         withoutRoadmap.remove(TenantId(tenant))
     }
 
@@ -174,15 +176,21 @@ class FakeRoadmap(private val tenants: TenantContext) : RoadmapActions {
     /** Titles proposed through [addProposed] for [tenant], in order. */
     fun proposed(tenant: UUID): List<String> = proposals[TenantId(tenant)].orEmpty()
 
+    /** The framework each proposal of [tenant] was made for (null: the default roadmap), in order. */
+    fun proposedFor(tenant: UUID): List<String?> = frameworks[TenantId(tenant)].orEmpty()
+
     override fun find(ids: Collection<UUID>): List<RoadmapActionRef> =
         actions[tenants.current()].orEmpty().filter { it.id in ids }
 
-    override fun addProposed(title: String): RoadmapActionRef? {
+    override fun addProposed(title: String): RoadmapActionRef? = addProposed(title, null)
+
+    override fun addProposed(title: String, framework: String?): RoadmapActionRef? {
         val tenant = tenants.current()
         if (tenant in withoutRoadmap) return null
         val action = RoadmapActionRef(UUID.randomUUID(), UUID.nameUUIDFromBytes(tenant.toString().toByteArray()), null)
         actions.merge(tenant, listOf(action)) { a, b -> a + b }
         proposals.merge(tenant, listOf(title)) { a, b -> a + b }
+        frameworks.merge(tenant, listOf(framework)) { a, b -> a + b }
         return action
     }
 }
