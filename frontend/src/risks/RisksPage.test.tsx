@@ -141,6 +141,18 @@ describe('RisksPage', () => {
     expect(within(table).getAllByRole('row').slice(1).at(-1)).toHaveTextContent('Ransomware no servidor de produção')
   })
 
+  it('tells the consultant when the roadmap could not be ordered by the risks', async () => {
+    const unranked = { ...ROADMAP, rankingVersion: 'planned-order/1', rankingApplied: false }
+    renderWithHost(<RisksPage />, { url: '/portfolio/acme/risks', host: { api: fakeApi(routes({ '/assessment/roadmap': unranked })) } })
+    expect(await screen.findByText(/não foi possível ordenar o roadmap pelos riscos/)).toBeInTheDocument()
+  })
+
+  it('says nothing about the ordering when the roadmap is ranked', async () => {
+    renderWithHost(<RisksPage />, { url: '/portfolio/acme/risks', host: { api: fakeApi(routes({ '/assessment/roadmap': { ...ROADMAP, rankingApplied: true } })) } })
+    await screen.findByRole('table', { name: /Riscos registados/ })
+    expect(screen.queryByText(/não foi possível ordenar o roadmap/)).not.toBeInTheDocument()
+  })
+
   it('says nothing about the roadmap when a save moved no action', async () => {
     const api = fakeApi(routes({ '/assessment/roadmap': ROADMAP, 'PUT /risk-assets/risks/r1': { ...RISKS[0], version: 4 } }))
     renderWithHost(<RisksPage />, { url: '/portfolio/acme/risks?risk=r1', host: { api } })

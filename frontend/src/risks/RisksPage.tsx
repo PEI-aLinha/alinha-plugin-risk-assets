@@ -115,6 +115,12 @@ export function RisksPage() {
     <>
       {header}
       {!canEdit && <Note className="mb-6">Só de leitura: se algo não estiver certo, fale com a sua consultora.</Note>}
+      {canEdit && roadmap.data?.rankingApplied === false && (
+        <Note className="mb-6">
+          Neste momento não foi possível ordenar o roadmap pelos riscos, por isso as ações aparecem pela ordem planeada.
+          Atualize a página daqui a pouco.
+        </Note>
+      )}
       {all.length === 0 ? (
         <EmptyState icon={<ShieldAlert className="size-5" aria-hidden />} title="Ainda não há riscos registados"
           action={canEdit ? <Button onClick={() => update((p) => p.set('new', '1'))}>Registar o primeiro risco</Button> : undefined}>
