@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
-import { Button, Drawer, Note, RiskBadge } from '@alinha/ui'
+import { Button, Drawer, Note, RiskBadge, Tabs } from '@alinha/ui'
+import { useCanReadHistory } from '../history/EntityHistory'
+import { RiskHistory } from './RiskHistory'
 import { LEVEL_LABEL, TREATMENT_LABEL, clientTitle, type Risk, type RiskMatrixConfig } from './types'
 
 interface RiskReadDrawerProps {
@@ -10,13 +12,16 @@ interface RiskReadDrawerProps {
   onClose: () => void
 }
 
-/** A risk for the Designated Officer: read only, in plain language (prototype "RiskReadDrawer"). */
+/**
+ * A risk for the Designated Officer: read only, in plain language, with its change history when the person has
+ * `audit:read` (prototype "RiskReadDrawer"). The page opens it only for a risk of the list the server returned, so the
+ * history is never shown before the register is visible to the client.
+ */
 export function RiskReadDrawer({ risk, matrix, assetName, ownerName, onClose }: RiskReadDrawerProps) {
   const label = (steps: RiskMatrixConfig['likelihood'] | undefined, v: number) => steps?.find((s) => s.value === v)?.label ?? String(v)
-  return (
-    <Drawer open onOpenChange={(o) => !o && onClose()} width={560} eyebrow={assetName} title={clientTitle(risk)}
-      chip={<RiskBadge level={risk.level} prefix="Risco " />}
-      footer={<Button variant="secondary" onClick={onClose}>Fechar</Button>}>
+  const canReadHistory = useCanReadHistory()
+  const details = (
+    <>
       <dl className="flex flex-col gap-4">
         {risk.plainLanguage && <Item term="Nome técnico">{risk.threat}</Item>}
         {risk.vulnerability && <Item term="Fragilidade">{risk.vulnerability}</Item>}
@@ -30,6 +35,18 @@ export function RiskReadDrawer({ risk, matrix, assetName, ownerName, onClose }: 
         <Item term="Responsável pelo risco">{ownerName ?? '—'}</Item>
       </dl>
       <Note className="mt-6">Registado pela sua consultora. O nível é calculado por regra e não por IA.</Note>
+    </>
+  )
+  return (
+    <Drawer open onOpenChange={(o) => !o && onClose()} width={560} eyebrow={assetName} title={clientTitle(risk)}
+      chip={<RiskBadge level={risk.level} prefix="Risco " />}
+      footer={<Button variant="secondary" onClick={onClose}>Fechar</Button>}>
+      {canReadHistory ? (
+        <Tabs defaultValue="risk" tabs={[
+          { value: 'risk', label: 'Risco', content: details },
+          { value: 'history', label: 'Histórico', content: <RiskHistory riskId={risk.id} /> },
+        ]} />
+      ) : details}
     </Drawer>
   )
 }

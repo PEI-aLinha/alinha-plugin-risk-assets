@@ -6,9 +6,13 @@ import { vi } from 'vitest'
 import { ApiError, PluginHostContext, type PluginHost } from '@alinha/plugin-sdk'
 import { ToastProvider } from '@alinha/ui'
 
-/** Roles as the shell's `can` sees them (RiskAssetsPlugin.rolePermissions). */
-export const CONSULTANT = (resource: string, action = 'read') => resource === 'risk' || (resource === 'asset' && action === 'read')
+/** Roles as the shell's `can` sees them (RiskAssetsPlugin.rolePermissions, plus the core's `audit:read`). */
+export const CONSULTANT = (resource: string, action = 'read') =>
+  resource === 'risk' || (['asset', 'audit'].includes(resource) && action === 'read')
 export const RESPONSIBLE = (resource: string, action = 'read') => resource !== 'risk' || action === 'read'
+/** No risk access and no `audit:read` (least privilege, docs/rbac.md). */
+export const ANALYST = (resource: string, action = 'read') =>
+  (resource === 'asset' && action !== 'delete') || (resource === 'service' && action === 'read')
 
 type Route = (path: string, init?: RequestInit) => unknown
 
