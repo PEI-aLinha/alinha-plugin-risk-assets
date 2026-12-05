@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Download, ShieldAlert } from 'lucide-react'
 import { useSearchParams } from 'react-router'
-import { useHost } from '@alinha/plugin-sdk'
+import { useHost, useUserNames } from '@alinha/plugin-sdk'
 import { Button, EmptyState, ErrorState, Note, PageHeader, SkeletonRows, type MatrixCell } from '@alinha/ui'
 import { downloadCsv, risksCsv } from './exportRisks'
 import { MatrixCard } from './MatrixCard'
@@ -13,7 +13,7 @@ import { RiskWizard } from './RiskWizard'
 import { RoadmapFrameworkPicker } from './RoadmapFrameworkPicker'
 import { RoadmapRaised } from './RoadmapRaised'
 import { SeverestRisk } from './SeverestRisk'
-import { useAllAssets, useAllRisks, useRiskMatrix, useRiskOwners, useRoadmap } from './queries'
+import { useAllAssets, useAllRisks, useRiskMatrix, useRoadmap } from './queries'
 import { ROADMAP_PARAM, RoadmapFrameworkContext } from './roadmapFramework'
 import { ASSET_REMOVED, WHOLE_ORGANIZATION, type Risk } from './types'
 
@@ -41,7 +41,8 @@ function RiskRegister() {
   const risks = useAllRisks()
   const matrix = useRiskMatrix()
   const assets = useAllAssets()
-  const owners = useRiskOwners()
+  // Owners by name from the core's directory, so a former member keeps a label (risk-assets#26).
+  const owners = useUserNames(risks.data?.map((r) => r.ownerId) ?? [])
   const roadmap = useRoadmap()
   /** The risk just saved and each action's rank before the save, for the "moved up the roadmap" message. */
   const [saved, setSaved] = useState<{ risk: Risk; ranksBefore: Record<string, number> } | null>(null)
@@ -75,7 +76,7 @@ function RiskRegister() {
       if (!assets.data) return ''
       return assets.data.find((a) => a.id === r.assetId)?.name ?? ASSET_REMOVED
     },
-    owner: (r) => (r.ownerId ? owners.data?.find((o) => o.id === r.ownerId)?.name ?? null : null),
+    owner: (r) => (r.ownerId ? owners.nameOf(r.ownerId) : null),
   }
 
   const header = (

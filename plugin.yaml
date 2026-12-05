@@ -30,6 +30,11 @@ nav:              # menu entries; GET /api/plugins shows each one only to roles 
     area: client
     resource: risk
     order: 55
+  - label: "Ativos"              # the consultant reads the client's inventory to register risks
+    path: assets
+    area: consultant
+    resource: asset
+    order: 50
   - label: "Riscos"              # the consultant keeps each client's register
     path: risks
     area: consultant

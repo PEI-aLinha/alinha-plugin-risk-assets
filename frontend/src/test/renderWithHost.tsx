@@ -8,7 +8,7 @@ import { ToastProvider } from '@alinha/ui'
 
 /** Roles as the shell's `can` sees them (RiskAssetsPlugin.rolePermissions). */
 export const CONSULTANT = (resource: string, action = 'read') =>
-  resource === 'risk' || resource === 'roadmap' || (resource === 'asset' && action === 'read')
+  resource === 'risk' || resource === 'roadmap' || ((resource === 'asset' || resource === 'critical-service') && action === 'read')
 /** No `roadmap:read` until the consultant can validate the roadmap (assessment#8). */
 export const RESPONSIBLE = (resource: string, action = 'read') =>
   resource !== 'roadmap' && (resource !== 'risk' || action === 'read')
