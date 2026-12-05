@@ -71,6 +71,15 @@ describe('bulk actions', () => {
     return screen.findByRole('region', { name: 'Ações em massa' })
   }
 
+  it('hides the bulk actions in "Por serviço", which has no checkboxes', async () => {
+    render()
+    await selectBoth()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Por serviço' }))
+
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Ações em massa' })).not.toBeInTheDocument())
+  })
+
   it('changes the criticality of each selected asset with its own version and services', async () => {
     const writes = render()
     const bar = await selectBoth()

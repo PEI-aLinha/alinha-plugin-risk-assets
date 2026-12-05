@@ -60,10 +60,18 @@ export function ServicesDrawer({ services, assets, onClose }: { services: Critic
     })
   }
 
-  /** Reads the services again and puts the saved one in the form, replacing what was typed. */
+  /**
+   * Reads the services again and puts the saved one in the form, replacing what was typed. If the reading fails,
+   * nothing is replaced: the form and the conflict stay, and the person can try again.
+   */
   const reload = async () => {
     if (!editing || editing === 'new') return
-    await client.invalidateQueries({ queryKey: ASSET_KEYS.services })
+    try {
+      await client.refetchQueries({ queryKey: ASSET_KEYS.services }, { throwOnError: true })
+    } catch {
+      setErrors({ conflict: true, general: 'Não foi possível recarregar o serviço. Tente de novo.' })
+      return
+    }
     const latest = client.getQueryData<CriticalService[]>([...ASSET_KEYS.services, 'all'])?.find((x) => x.id === editing.id)
     if (latest) start(latest)
     else {
@@ -136,10 +144,10 @@ export function ServicesDrawer({ services, assets, onClose }: { services: Critic
               )}
               {errors.general && <Note>{errors.general}</Note>}
               <Field label="Nome do serviço" error={errors.name}>
-                {(p) => <TextInput id={p.id} invalid={p.invalid} aria-describedby={p.describedBy} value={name} onChange={(e) => setName(e.target.value)} autoFocus />}
+                {(p) => <TextInput id={p.id} invalid={p.invalid} aria-describedby={p.describedBy} aria-required={p.required} value={name} onChange={(e) => setName(e.target.value)} autoFocus />}
               </Field>
               <Field label="Responsável" error={errors.owner} hint="Quem responde pelo serviço na empresa.">
-                {(p) => <TextInput id={p.id} invalid={p.invalid} aria-describedby={p.describedBy} value={owner} onChange={(e) => setOwner(e.target.value)} autoComplete="off" />}
+                {(p) => <TextInput id={p.id} invalid={p.invalid} aria-describedby={p.describedBy} aria-required={p.required} value={owner} onChange={(e) => setOwner(e.target.value)} autoComplete="off" />}
               </Field>
               <div className="flex flex-col gap-2">
                 <p className="text-[0.8125rem] font-semibold text-ink-soft">Criticidade</p>

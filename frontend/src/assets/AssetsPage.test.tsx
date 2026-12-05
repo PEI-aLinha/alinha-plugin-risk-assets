@@ -48,6 +48,12 @@ describe('AssetsPage (Designated Officer)', () => {
     expect(await screen.findByRole('button', { name: 'Definir serviços críticos' })).toBeInTheDocument()
   })
 
+  it('does not invite who cannot create services to define them', async () => {
+    client(inventory({ [SERVICE_LIST]: page([]) }), CLIENT_URL, (resource, action = 'read') => resource !== 'critical-service' || action === 'read')
+    expect(await screen.findByRole('button', { name: 'Sem serviços críticos' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Definir serviços críticos' })).not.toBeInTheDocument()
+  })
+
   it('shows the empty state with its action when there is no asset', async () => {
     client(inventory({ [ASSET_LIST]: page([]) }))
 

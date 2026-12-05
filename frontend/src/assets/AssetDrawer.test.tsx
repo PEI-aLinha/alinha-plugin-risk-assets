@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '@alinha/plugin-sdk'
 import { ClientAssetsPage } from './AssetsPage'
 import { page } from '../test/fixtures'
-import { ASSET_LIST, ERP, NAS, PRODUCTION, SERVICE_LIST, inventory } from '../test/assetFixtures'
+import { ASSET_LIST, BILLING, ERP, NAS, PRODUCTION, SERVICE_LIST, inventory } from '../test/assetFixtures'
 import { RESPONSIBLE, fakeApi, renderWithHost } from '../test/renderWithHost'
 
 type Call = { path: string; init?: RequestInit }
@@ -120,29 +120,115 @@ describe('AssetDrawer', () => {
     expect(within(screen.getByRole('dialog', { name: 'ERP' })).getByRole('textbox', { name: /Descrição/ })).toHaveValue('Faturas e stock')
   })
 
-  it('drops a critical service removed meanwhile, instead of failing on every save', async () => {
+  it('when a critical service was removed meanwhile, reads the services again and saves without it', async () => {
+    let services = [BILLING, PRODUCTION]
     const writes: Call[] = []
     renderWithHost(<ClientAssetsPage />, {
       url: '/org/acme/assets?asset=a1',
       host: {
         can: RESPONSIBLE,
         api: fakeApi({
-          ...inventory({ [SERVICE_LIST]: page([PRODUCTION]) }),
+          ...inventory({ [SERVICE_LIST]: () => page(services) }),
+          // The server's real answer to a missing service: 422 with an error on `serviceIds` (AssetInventory).
           'PUT /risk-assets/assets/a1': (path: string, init?: RequestInit) => {
             writes.push({ path, init })
             return body({ path, init }).serviceIds.includes('s1')
-              ? new ApiError(404, path, undefined, { code: 'SERVICE_NOT_FOUND', detail: 'Este serviço não existe ou foi apagado.' })
+              ? new ApiError(422, path, undefined, {
+                code: 'VALIDATION_FAILED', detail: 'Há dados por corrigir.',
+                errors: [{ field: 'serviceIds', message: 'Um dos serviços escolhidos já não existe. Recarregue a página.' }],
+              })
               : { ...ERP, ...body({ path, init }) }
           },
         }),
       },
     })
     const dialog = await screen.findByRole('dialog', { name: 'ERP' })
+    services = [PRODUCTION]
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar alterações' }))
 
+    expect(await within(dialog).findByText(/Um dos serviços escolhidos foi removido entretanto/)).toBeInTheDocument()
+    await waitFor(() => expect(within(dialog).queryByRole('checkbox', { name: 'Faturação' })).not.toBeInTheDocument())
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar alterações' }))
+
     expect(await screen.findByText('Alterações guardadas')).toBeInTheDocument()
-    expect(body(writes[0]).serviceIds).toEqual(['s2'])
+    expect(body(writes[1]).serviceIds).toEqual(['s2'])
+  })
+
+  it('marks the required fields, and ties the services error to its group, announced', async () => {
+    render('/org/acme/assets?asset=a1', () => new ApiError(422, '/risk-assets/assets/a1', undefined, {
+      code: 'VALIDATION_FAILED', detail: 'x', errors: [{ field: 'serviceIds', message: 'x' }],
+    }))
+    const dialog = await screen.findByRole('dialog', { name: 'ERP' })
+    expect(within(dialog).getByRole('textbox', { name: 'Nome' })).toBeRequired()
+    expect(within(dialog).getByRole('textbox', { name: 'Responsável' })).toBeRequired()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar alterações' }))
+
+    const error = await within(dialog).findByRole('alert')
+    expect(within(dialog).getByRole('group', { name: 'Serviços críticos que suporta' })).toHaveAccessibleDescription(
+      expect.stringContaining(error.textContent!),
+    )
+  })
+
+  it('after reloading, keeps a service a colleague linked meanwhile, even one this page did not know yet', async () => {
+    const LOGISTICS = { ...BILLING, id: 's3', name: 'Logística' }
+    let current = ERP
+    let services = [BILLING, PRODUCTION]
+    const writes: Call[] = []
+    renderWithHost(<ClientAssetsPage />, {
+      url: '/org/acme/assets?asset=a1',
+      host: {
+        can: RESPONSIBLE,
+        api: fakeApi({
+          ...inventory(),
+          [ASSET_LIST]: () => page([current, NAS]),
+          [SERVICE_LIST]: () => page(services),
+          'PUT /risk-assets/assets/a1': (path: string, init?: RequestInit) => {
+            writes.push({ path, init })
+            return body({ path, init }).version === current.version ? { ...current, ...body({ path, init }) } : conflict
+          },
+        }),
+      },
+    })
+    const dialog = await screen.findByRole('dialog', { name: 'ERP' })
+    services = [BILLING, PRODUCTION, LOGISTICS]
+    current = { ...ERP, version: ERP.version + 1, serviceIds: ['s1', 's2', 's3'] }
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar alterações' }))
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Recarregar o ativo' }))
+
+    expect(await within(dialog).findByRole('checkbox', { name: 'Logística' })).toBeChecked()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar alterações' }))
+    expect(await screen.findByText('Alterações guardadas')).toBeInTheDocument()
+    expect(body(writes[1]).serviceIds).toEqual(['s1', 's2', 's3'])
+  })
+
+  it('when the reload itself fails, keeps what was typed and the conflict, and says so', async () => {
+    let failing = false
+    renderWithHost(<ClientAssetsPage />, {
+      url: '/org/acme/assets?asset=a1',
+      host: {
+        can: RESPONSIBLE,
+        api: fakeApi({
+          ...inventory(),
+          [ASSET_LIST]: () => (failing ? new ApiError(503, ASSET_LIST, undefined, { detail: 'Indisponível.' }) : page([ERP, NAS])),
+          'PUT /risk-assets/assets/a1': () => conflict,
+        }),
+      },
+    })
+    const dialog = await screen.findByRole('dialog', { name: 'ERP' })
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Responsável' }), { target: { value: 'Rui Santos' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar alterações' }))
+    await within(dialog).findByText('Alguém alterou este ativo entretanto.')
+    failing = true
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Recarregar o ativo' }))
+
+    expect(await within(dialog).findByText('Não foi possível recarregar o ativo. Tente de novo.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('textbox', { name: 'Responsável' })).toHaveValue('Rui Santos')
+    expect(within(dialog).getByText('Alguém alterou este ativo entretanto.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Guardar alterações' })).toBeDisabled()
   })
 
   it('offers "Guardar alterações" only on the Detalhe tab', async () => {

@@ -22,7 +22,7 @@ export function AssetFields({ id, values: v, onChange, services, errors }: Asset
   return (
     <div className="flex flex-col gap-4">
       <Field label="Nome" error={errors.name} hint="Como a equipa conhece o ativo. Ex.: Servidor de produção.">
-        {(p) => <TextInput id={p.id} aria-describedby={p.describedBy} invalid={p.invalid} value={v.name} onChange={(e) => set('name', e.target.value)} autoComplete="off" />}
+        {(p) => <TextInput id={p.id} aria-describedby={p.describedBy} aria-required={p.required} invalid={p.invalid} value={v.name} onChange={(e) => set('name', e.target.value)} autoComplete="off" />}
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Tipo" error={errors.type}>
@@ -32,10 +32,11 @@ export function AssetFields({ id, values: v, onChange, services, errors }: Asset
           )}
         </Field>
         <Field label="Responsável" error={errors.owner} hint="Nome ou função de quem responde pelo ativo.">
-          {(p) => <TextInput id={p.id} aria-describedby={p.describedBy} invalid={p.invalid} value={v.owner} onChange={(e) => set('owner', e.target.value)} autoComplete="off" />}
+          {(p) => <TextInput id={p.id} aria-describedby={p.describedBy} aria-required={p.required} invalid={p.invalid} value={v.owner} onChange={(e) => set('owner', e.target.value)} autoComplete="off" />}
         </Field>
       </div>
-      <fieldset className="flex flex-col gap-2" aria-describedby={`${id}-services-hint`}>
+      <fieldset className="flex flex-col gap-2"
+        aria-describedby={errors.serviceIds ? `${id}-services-hint ${id}-services-error` : `${id}-services-hint`}>
         <legend className="text-[0.8125rem] font-semibold text-ink-soft">Serviços críticos que suporta</legend>
         <p id={`${id}-services-hint`} className="-mt-1 text-[0.8125rem] text-muted">Se este ativo falhar, que atividade da empresa para?</p>
         {services.length === 0
@@ -43,7 +44,7 @@ export function AssetFields({ id, values: v, onChange, services, errors }: Asset
           : services.map((s) => (
               <Checkbox key={s.id} label={s.name} checked={v.serviceIds.includes(s.id)} onChange={(e) => toggle(s.id, e.target.checked)} />
             ))}
-        {errors.serviceIds && <p className="text-[0.8125rem] font-semibold text-danger">{errors.serviceIds}</p>}
+        {errors.serviceIds && <p id={`${id}-services-error`} role="alert" className="text-[0.8125rem] font-semibold text-danger">{errors.serviceIds}</p>}
       </fieldset>
       <div className="flex flex-col gap-2">
         <p id={`${id}-criticality`} className="text-[0.8125rem] font-semibold text-ink-soft">Criticidade</p>

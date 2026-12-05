@@ -130,6 +130,36 @@ describe('ServicesDrawer', () => {
     expect(body(writes.at(-1)!).version).toBe(BILLING.version + 1)
   })
 
+  it('when the reload itself fails, keeps what was typed and the conflict, and says so', async () => {
+    let failing = false
+    render(() => new ApiError(409, '/risk-assets/services/s1', undefined, { code: 'VERSION_CONFLICT', detail: 'x' }),
+      RESPONSIBLE, {
+        [SERVICE_LIST]: () => (failing ? new ApiError(503, SERVICE_LIST, undefined, { detail: 'Indisponível.' }) : page([BILLING, PRODUCTION])),
+      })
+    const dialog = await drawer()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Editar Faturação' }))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Responsável' }), { target: { value: 'Rui Santos' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar serviço' }))
+    await within(dialog).findByText('Alguém alterou este serviço entretanto.')
+    failing = true
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Recarregar o serviço' }))
+
+    expect(await within(dialog).findByText('Não foi possível recarregar o serviço. Tente de novo.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('textbox', { name: 'Responsável' })).toHaveValue('Rui Santos')
+    expect(within(dialog).getByText('Alguém alterou este serviço entretanto.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Guardar serviço' })).toBeDisabled()
+  })
+
+  it('marks the name and the owner as required', async () => {
+    render()
+    const dialog = await drawer()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Editar Faturação' }))
+
+    expect(within(dialog).getByRole('textbox', { name: 'Nome do serviço' })).toBeRequired()
+    expect(within(dialog).getByRole('textbox', { name: 'Responsável' })).toBeRequired()
+  })
+
   it('shows a duplicate name under the name field', async () => {
     render(() => new ApiError(422, '/risk-assets/services', undefined, {
       code: 'VALIDATION_FAILED', detail: 'Há dados por corrigir.', errors: [{ field: 'name', message: 'Já existe um serviço com este nome.' }],

@@ -73,8 +73,10 @@ export function AssetDrawer({ asset, mode, services, risks, area, onClose }: Pro
     setErrors(own)
     setGeneral(null)
     if (Object.keys(own).length > 0) return
-    // A service removed meanwhile has no checkbox left to untick: send only the ones that still exist.
-    const sent = { ...values, serviceIds: values.serviceIds.filter((id) => services.some((x) => x.id === id)) }
+    // A service ticked here and removed meanwhile has no checkbox left to untick: leave it out. An id the asset already
+    // had stays, even without a checkbox yet (a colleague may have just created and linked it); the server checks it.
+    const kept = (id: string) => base?.serviceIds.includes(id) || services.some((x) => x.id === id)
+    const sent = { ...values, serviceIds: values.serviceIds.filter(kept) }
     save.mutate({ id: base?.id, body: base ? toUpdate(sent, base.version) : toInput(sent) }, {
       onSuccess: (saved) => {
         toast.show(mode === 'new' ? `Ativo "${saved.name}" registado` : 'Alterações guardadas')
@@ -85,10 +87,9 @@ export function AssetDrawer({ asset, mode, services, risks, area, onClose }: Pro
           setConflict(true)
           return
         }
-        // Our list of services is older than the server's: read it again, so the next save leaves the removed one out.
-        if (error instanceof ApiError && error.problem?.code === 'SERVICE_NOT_FOUND') {
-          void client.invalidateQueries({ queryKey: ASSET_KEYS.services })
-          setErrors({ serviceIds: 'Um dos serviços escolhidos foi removido entretanto. Verifique a lista e guarde de novo.' })
+        // A missing service is a 422 on `serviceIds`: read the services again and untick the ones that are gone.
+        if (fieldErrors(error).serviceIds) {
+          void servicesRemoved()
           return
         }
         const server = serverErrors(error)
@@ -98,10 +99,34 @@ export function AssetDrawer({ asset, mode, services, risks, area, onClose }: Pro
     })
   }
 
-  /** Reads the asset again and puts the saved version in the form, replacing what was typed. */
+  const servicesRemoved = async () => {
+    const removed = 'Um dos serviços escolhidos foi removido entretanto. Verifique a lista e guarde de novo.'
+    try {
+      await client.refetchQueries({ queryKey: ASSET_KEYS.services }, { throwOnError: true })
+    } catch {
+      setErrors({ serviceIds: removed })
+      return
+    }
+    const existing = client.getQueryData<CriticalService[]>([...ASSET_KEYS.services, 'all']) ?? []
+    setValues((v) => ({ ...v, serviceIds: v.serviceIds.filter((id) => existing.some((x) => x.id === id)) }))
+    setErrors({ serviceIds: removed })
+  }
+
+  /**
+   * Reads the asset and the services again and puts the saved version in the form, replacing what was typed. If the
+   * reading fails, nothing is replaced: the form and the conflict stay, and the person can try again.
+   */
   const reload = async () => {
     if (!base) return
-    await client.invalidateQueries({ queryKey: ASSET_KEYS.assets })
+    try {
+      await Promise.all([
+        client.refetchQueries({ queryKey: ASSET_KEYS.assets }, { throwOnError: true }),
+        client.refetchQueries({ queryKey: ASSET_KEYS.services }, { throwOnError: true }),
+      ])
+    } catch {
+      setGeneral('Não foi possível recarregar o ativo. Tente de novo.')
+      return
+    }
     const latest = client.getQueryData<Asset[]>([...ASSET_KEYS.assets, 'all'])?.find((a) => a.id === base.id)
     if (!latest) {
       toast.show('Este ativo já não existe.', 'info')

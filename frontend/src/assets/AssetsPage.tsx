@@ -177,14 +177,14 @@ function AssetsPage({ area }: { area: Area }) {
                 <Button variant="link" className="font-extrabold" icon={<Layers className="size-4" aria-hidden />} onClick={() => update({ services: '1' })}>
                   {allServices.length
                     ? `${allServices.length} ${allServices.length === 1 ? 'serviço crítico' : 'serviços críticos'}`
-                    : 'Definir serviços críticos'}
+                    : can('critical-service', 'create') ? 'Definir serviços críticos' : 'Sem serviços críticos'}
                 </Button>
               </dd>
             </div>
           </dl>
           {/*
             File actions sit here, with the summary they act on (prototype). risk-assets#7 adds "Exportar Lista de
-            Ativos" (GET /risk-assets/export, asset:read) once its endpoint (#27) is merged.
+            Ativos" here, on the export endpoint from #27 (GET /risk-assets/export, asset:read).
           */}
         </div>
 
@@ -208,7 +208,7 @@ function AssetsPage({ area }: { area: Area }) {
             </span>
           </Note>
         )}
-        {canSelect && chosen.length > 0 && <BulkBar selected={chosen} owners={owners} onDone={setPicked} />}
+        {canSelect && !byService && chosen.length > 0 && <BulkBar selected={chosen} owners={owners} onDone={setPicked} />}
         {byService && all.length > 0 ? (
           <ServiceMap assets={visible} services={allServices} topRisk={riskLevel} onOpen={(a) => update({ asset: a.id })} />
         ) : <DataTable
