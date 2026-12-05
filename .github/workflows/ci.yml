@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   ci:
-    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@claude/ecstatic-dijkstra-e91i6p
+    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@main
     with:
       plugin-path: plugins/feature/risk-assets
       gradle-project: risk-assets
