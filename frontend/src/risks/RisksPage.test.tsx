@@ -193,6 +193,14 @@ describe('RisksPage', () => {
     expect(await urls[0].text()).toContain('Ransomware no servidor de produção')
   })
 
+  it('tells the Designated Officer the register opens once the roadmap is validated (alinha#240)', async () => {
+    const notReleased = new ApiError(409, LIST, undefined, { code: 'ROADMAP_NOT_VALIDATED', detail: 'x' })
+    renderWithHost(<RisksPage />, { url: '/org/acme/risks', host: { can: RESPONSIBLE, api: fakeApi(routes({ [LIST]: notReleased })) } })
+
+    expect(await screen.findByText('Os riscos ainda estão em preparação')).toBeInTheDocument()
+    expect(screen.getByText('O registo de riscos fica disponível depois de o consultor validar o roadmap.')).toBeInTheDocument()
+  })
+
   it('lets the Designated Officer read the register, without editing', async () => {
     renderWithHost(<RisksPage />, { url: '/org/acme/risks?risk=r1', host: { can: RESPONSIBLE, api: fakeApi(routes()) } })
 

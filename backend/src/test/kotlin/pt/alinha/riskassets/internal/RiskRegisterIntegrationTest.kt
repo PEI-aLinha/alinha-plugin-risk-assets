@@ -150,6 +150,69 @@ class RiskRegisterIntegrationTest {
     }
 
     @Test
+    fun `the Designated Officer reads the register only after the roadmap is validated (alinha#240)`() {
+        val id = registeredId()
+        roadmap.unvalidate(tenant)
+
+        read(RISKS).andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("ROADMAP_NOT_VALIDATED") }
+        }
+        read("$RISKS/$id").andExpect { status { isConflict() } }
+        read(RISKS, role = "consultant").andExpect { status { isOk() } }
+        read("$RISKS/$id", role = "consultant").andExpect { status { isOk() } }
+
+        roadmap.validate(tenant)
+
+        read(RISKS).andExpect { status { isOk() } }
+        read("$RISKS/$id").andExpect { status { isOk() } }
+    }
+
+    @Test
+    fun `the consultant is never held back, before or after validation`() {
+        val id = registeredId()
+
+        roadmap.unvalidate(tenant)
+        read(RISKS, role = "consultant").andExpect { status { isOk() }; jsonPath("$.total") { value(1) } }
+        read("$RISKS/$id", role = "consultant").andExpect { status { isOk() } }
+
+        roadmap.validate(tenant)
+        read(RISKS, role = "consultant").andExpect { status { isOk() } }
+        read("$RISKS/$id", role = "consultant").andExpect { status { isOk() } }
+    }
+
+    @Test
+    fun `before validation one risk is a 409, not a 404, whether it exists or not`() {
+        val id = registeredId()
+        roadmap.unvalidate(tenant)
+
+        // Same answer for a real id and an unknown one, so the Designated Officer cannot probe which risks exist.
+        listOf(id, UUID.randomUUID().toString()).forEach { riskId ->
+            read("$RISKS/$riskId").andExpect {
+                status { isConflict() }
+                jsonPath("$.code") { value("ROADMAP_NOT_VALIDATED") }
+            }
+        }
+    }
+
+    @Test
+    fun `validating one organization's roadmap does not open another's register`() {
+        val other = UUID.randomUUID()
+        registeredId()
+        register(tenant = other).andExpect { status { isCreated() } }
+        roadmap.unvalidate(tenant)
+        roadmap.unvalidate(other)
+
+        roadmap.validate(tenant)
+
+        read(RISKS).andExpect { status { isOk() }; jsonPath("$.total") { value(1) } }
+        read(RISKS, tenant = other).andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("ROADMAP_NOT_VALIDATED") }
+        }
+    }
+
+    @Test
     fun `proposing an action needs roadmap edit, not only risk edit`() {
         permissions.withoutRoadmapEdit(tenant)
 

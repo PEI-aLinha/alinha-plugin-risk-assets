@@ -11,6 +11,8 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
+import org.springframework.security.authentication.TestingAuthenticationToken
+import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -232,6 +234,46 @@ class RiskActionLinkIntegrationTest {
         assertThat(asTenant { api.levelsByControl() }).isEqualTo(mapOf("PR.AA-01" to RiskLevel.HIGH))
         assertThat(asTenant { api.levelsByAsset() }).isEqualTo(mapOf(asset to RiskLevel.HIGH))
         assertThat(asTenant(other) { api.levelsByControl() }).isEqualTo(mapOf("PR.DS-11" to RiskLevel.HIGH))
+    }
+
+    @Test
+    fun `before validation the public API shows no level to anyone but the consultant, asset pages included`() {
+        val asset = UUID.randomUUID()
+        val mfa = roadmap.add(tenant, "PR.AA-01")
+        register(body(actionIds = listOf(mfa), assetId = asset))
+        roadmap.unvalidate(tenant)
+
+        // A Designated Officer's request, or server code with no user: nothing leaks before validation (alinha#240).
+        listOf("responsible", null).forEach { role ->
+            asRole(role) {
+                assertThat(asTenant { api.levelsByAsset() }).isEmpty()
+                assertThat(asTenant { api.levelsByControl() }).isEmpty()
+                assertThat(asTenant { api.risksByAction() }).isEmpty()
+            }
+        }
+        // The consultant drafting the roadmap ranks it with the draft register.
+        asRole("consultant") {
+            assertThat(asTenant { api.levelsByAsset() }).isEqualTo(mapOf(asset to RiskLevel.HIGH))
+            assertThat(asTenant { api.risksByAction() }.keys).containsExactly(mfa)
+        }
+
+        roadmap.validate(tenant)
+
+        asRole("responsible") {
+            assertThat(asTenant { api.levelsByAsset() }).isEqualTo(mapOf(asset to RiskLevel.HIGH))
+            assertThat(asTenant { api.levelsByControl() }).isEqualTo(mapOf("PR.AA-01" to RiskLevel.HIGH))
+        }
+    }
+
+    /** Runs [block] as a user with [role] (no user when null), as the core's permission check reads it. */
+    private fun asRole(role: String?, block: () -> Unit) {
+        val auth = role?.let { TestingAuthenticationToken("user", "", "ROLE_$it") }
+        SecurityContextHolder.getContext().authentication = auth
+        try {
+            block()
+        } finally {
+            SecurityContextHolder.clearContext()
+        }
     }
 
     @Test

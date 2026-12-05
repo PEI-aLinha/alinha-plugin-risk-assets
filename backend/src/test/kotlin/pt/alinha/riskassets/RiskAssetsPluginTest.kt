@@ -30,14 +30,20 @@ class RiskAssetsPluginTest {
     }
 
     @Test
+    fun `only the consultant reads the draft register`() {
+        assertThat(manifest.rolePermissions.filterValues { RiskAssetsPlugin.RISK_READ_DRAFT in it }.keys)
+            .containsExactly("consultant")
+    }
+
+    @Test
     fun `roles follow the prototype's matrix`() {
         assertThat(manifest.publishes).isEqualTo(setOf("AssetRegistered", "RiskRegistered"))
         assertThat(manifest.rolePermissions.getValue("responsible"))
-            .isEqualTo(manifest.permissions - RiskAssetsPlugin.RISK_EDIT)
+            .isEqualTo(manifest.permissions - RiskAssetsPlugin.RISK_EDIT - RiskAssetsPlugin.RISK_READ_DRAFT)
         assertThat(manifest.rolePermissions.getValue("analyst"))
             .isEqualTo(setOf("asset:read", "asset:create", "asset:edit", "critical-service:read"))
         assertThat(manifest.rolePermissions.getValue("consultant"))
-            .isEqualTo(setOf("asset:read", "critical-service:read", "risk:read", "risk:edit"))
+            .isEqualTo(setOf("asset:read", "critical-service:read", "risk:read", "risk:read-draft", "risk:edit"))
         assertThat(manifest.nav)
             .isEqualTo(
                 listOf(
