@@ -260,6 +260,7 @@ class RiskRegisterIntegrationTest {
         update(id, riskBody(threat = "$secret 2", version = 0)).andExpect { status { isOk() } }
 
         val details = jdbc.queryForList("select details::text from audit.audit_event where tenant_id = ?", String::class.java, tenant)
+            .requireNoNulls()
         assertThat(details).hasSize(2).noneMatch { it.contains("armazem") || it.contains("palavra-passe") || it.contains("Cópias") }
     }
 
