@@ -8,9 +8,6 @@ class CriticalServiceNotFoundException : RuntimeException("Critical service not 
 
 class AssetNotFoundException : RuntimeException("Asset not found")
 
-/** The asset is still the subject of a risk (alinha#238): the risk must be changed or removed first. */
-class AssetInUseException : RuntimeException("Asset is used by a risk")
-
 class StaleVersionException : RuntimeException("Stale version")
 
 class ServiceNameTakenException : RuntimeException("Critical service name already used")

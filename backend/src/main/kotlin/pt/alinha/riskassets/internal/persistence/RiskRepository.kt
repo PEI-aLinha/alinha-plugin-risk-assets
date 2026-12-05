@@ -15,7 +15,4 @@ interface RiskRepository : Repository<RiskEntity, UUID> {
     fun findOneById(id: UUID): RiskEntity?
 
     fun findAllBy(pageable: Pageable): Page<RiskEntity>
-
-    /** Whether a risk of the current organization points at the asset (derived query: the tenant restriction applies). */
-    fun existsByAssetId(assetId: UUID): Boolean
 }

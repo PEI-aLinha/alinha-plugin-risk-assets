@@ -7,7 +7,6 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
-import pt.alinha.riskassets.internal.AssetInUseException
 import pt.alinha.riskassets.internal.AssetNotFoundException
 import pt.alinha.riskassets.internal.CriticalServiceNotFoundException
 import pt.alinha.riskassets.internal.InvalidInventoryDataException
@@ -52,12 +51,6 @@ class RiskAssetsProblems {
     @ExceptionHandler
     fun assetNotFound(e: AssetNotFoundException) =
         problem(HttpStatus.NOT_FOUND, "ASSET_NOT_FOUND", "Este ativo não existe ou foi apagado.")
-
-    @ExceptionHandler
-    fun assetInUse(e: AssetInUseException) = problem(
-        HttpStatus.CONFLICT, "ASSET_IN_USE",
-        "Este ativo está associado a riscos. Mude o ativo desses riscos antes de o apagar.",
-    )
 
     @ExceptionHandler(StaleVersionException::class, ObjectOptimisticLockingFailureException::class)
     fun stale() = problem(
