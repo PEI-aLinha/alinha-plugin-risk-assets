@@ -6,12 +6,15 @@ import { vi } from 'vitest'
 import { ApiError, PluginHostContext, type PluginHost } from '@alinha/plugin-sdk'
 import { ToastProvider } from '@alinha/ui'
 
-/** Roles as the shell's `can` sees them (RiskAssetsPlugin.rolePermissions). */
+/** Roles as the shell's `can` sees them (RiskAssetsPlugin.rolePermissions, plus the core's `audit:read`). */
 export const CONSULTANT = (resource: string, action = 'read') =>
-  resource === 'risk' || resource === 'roadmap' || ((resource === 'asset' || resource === 'critical-service') && action === 'read')
+  resource === 'risk' || resource === 'roadmap' || (['asset', 'critical-service', 'audit'].includes(resource) && action === 'read')
 /** No `roadmap:read` until the consultant can validate the roadmap (assessment#8). */
 export const RESPONSIBLE = (resource: string, action = 'read') =>
   resource !== 'roadmap' && (resource !== 'risk' || action === 'read')
+/** No risk access and no `audit:read` (least privilege, docs/rbac.md). */
+export const ANALYST = (resource: string, action = 'read') =>
+  (resource === 'asset' && action !== 'delete') || (resource === 'critical-service' && action === 'read')
 
 /** How long a test waits for a save to answer and the drawer to close (CI runners can be slow). */
 export const SAVE_WAIT_MS = 5000
