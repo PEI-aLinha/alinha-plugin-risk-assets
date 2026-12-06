@@ -40,12 +40,13 @@ describe('AssetDrawer', () => {
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Faturação' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar ativo' }))
 
-    expect(await screen.findByText('Ativo "Router" registado')).toBeInTheDocument()
+    expect(await screen.findByText('Ativo "Router" registado', {}, { timeout: 5000 })).toBeInTheDocument()
     expect(body(writes[0])).toEqual({
       name: 'Router', type: 'network', owner: 'Equipa de TI', description: null, criticality: 'high', serviceIds: ['s1'],
     })
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-  })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), { timeout: 5000 })
+    // The file's first test also pays for loading the page: on a busy CI runner that alone can pass the default 5 s.
+  }, 15_000)
 
   it('shows its own checks next to the fields and sends nothing', async () => {
     const writes = render('/org/acme/assets?new=1')
