@@ -10,6 +10,10 @@ import java.util.UUID
  * request), so no caller can read another organization's risks (RNF03). Levels come from the configured risk matrix
  * (ISO/IEC 27005, deterministic, never an LLM).
  *
+ * Held back like the register itself (alinha#240): until the tenant's roadmap is validated
+ * ([pt.alinha.core.compliance.RoadmapActions.isValidated]), every method returns an empty map unless the caller holds
+ * `risk:read-draft` (the consultant drafting it). Server code with no user also gets empty maps before validation.
+ *
  * No method checks a permission: it is for server code only, and a caller that returns any of it to a user must
  * require its own permission first.
  */

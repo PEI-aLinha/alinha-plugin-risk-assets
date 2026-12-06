@@ -173,13 +173,27 @@ class FakeRoadmap(private val tenants: TenantContext) : RoadmapActions {
     private val proposals = ConcurrentHashMap<TenantId, List<String>>()
     private val frameworks = ConcurrentHashMap<TenantId, List<String?>>()
     private val withoutRoadmap = ConcurrentHashMap.newKeySet<TenantId>()
+    private val notValidated = ConcurrentHashMap.newKeySet<TenantId>()
 
     fun reset(tenant: UUID) {
         actions.remove(TenantId(tenant))
         proposals.remove(TenantId(tenant))
         frameworks.remove(TenantId(tenant))
         withoutRoadmap.remove(TenantId(tenant))
+        notValidated.remove(TenantId(tenant))
     }
+
+    /** [tenant]'s roadmap is still a draft: the client does not see the register yet. Validated by default. */
+    fun unvalidate(tenant: UUID) {
+        notValidated += TenantId(tenant)
+    }
+
+    /** The consultant validates [tenant]'s roadmap. */
+    fun validate(tenant: UUID) {
+        notValidated -= TenantId(tenant)
+    }
+
+    override fun isValidated(): Boolean = tenants.current() !in notValidated
 
     /** [tenant] has no roadmap yet: proposals are refused. */
     fun removeRoadmap(tenant: UUID) {

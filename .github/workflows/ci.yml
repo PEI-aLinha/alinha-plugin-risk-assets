@@ -20,7 +20,7 @@ jobs:
       gradle-project: risk-assets
       npm-package: "@alinha/plugin-risk-assets"
       # Coordinated change with the main repo's branch of the same name: back to main before merging.
-      main-ref: feat/risk-roadmap-link
+      main-ref: fix/risks-after-validation
     secrets:
       ALINHA_READ_TOKEN: ${{ secrets.ALINHA_READ_TOKEN }}   # private repos only
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

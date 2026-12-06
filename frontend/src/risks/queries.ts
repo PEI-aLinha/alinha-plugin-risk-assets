@@ -7,12 +7,25 @@ import {
 } from './types'
 import { useRoadmapFramework } from './roadmapFramework'
 
-/** The register, highest score first (the server's order; the UI never sorts or computes levels again). */
+const isRegisterNotReleased = (e: unknown) =>
+  e instanceof ApiError && e.status === 409 && e.problem?.code === 'ROADMAP_NOT_VALIDATED'
+
+/**
+ * The register, highest score first (the server's order; the UI never sorts or computes levels again). `null` while
+ * the client may not read it yet: the consultant has not validated the roadmap (alinha#240).
+ */
 export function useAllRisks(enabled = true) {
   const { api } = useHost()
-  return useQuery<Risk[]>({
+  return useQuery<Risk[] | null>({
     queryKey: [...KEYS.risks, 'all'],
-    queryFn: ({ signal }) => allPages<Risk>(api, '/risk-assets/risks', signal),
+    queryFn: async ({ signal }) => {
+      try {
+        return await allPages<Risk>(api, '/risk-assets/risks', signal)
+      } catch (e) {
+        if (isRegisterNotReleased(e)) return null
+        throw e
+      }
+    },
     enabled,
   })
 }

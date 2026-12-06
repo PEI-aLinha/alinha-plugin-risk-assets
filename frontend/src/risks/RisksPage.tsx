@@ -88,7 +88,7 @@ function RiskRegister() {
       actions={risks.data && risks.data.length > 0 && matrix.data ? (
         <>
           <Button variant="secondary" icon={<Download className="size-4" aria-hidden />}
-            onClick={() => downloadCsv(`registo-de-riscos-${organization?.slug ?? 'organizacao'}.csv`, risksCsv(risks.data, matrix.data, names, !canEdit, roadmap.data?.actions))}>
+            onClick={() => downloadCsv(`registo-de-riscos-${organization?.slug ?? 'organizacao'}.csv`, risksCsv(risks.data ?? [], matrix.data, names, !canEdit, roadmap.data?.actions))}>
             Exportar registo
           </Button>
           {canEdit && <Button onClick={() => update((p) => p.set('new', '1'))}>Novo risco</Button>}
@@ -107,6 +107,16 @@ function RiskRegister() {
     )
   }
 
+  if (risks.data === null) {
+    return (
+      <>
+        {header}
+        <EmptyState icon={<ShieldAlert className="size-5" aria-hidden />} title="Os riscos ainda estão em preparação">
+          O registo de riscos fica disponível depois de o consultor validar o roadmap.
+        </EmptyState>
+      </>
+    )
+  }
   const all = risks.data
   const shown = selected ? all.filter((r) => r.likelihood === selected.likelihood && r.impact === selected.impact) : all
   const open = all.find((r) => r.id === params.get('risk'))

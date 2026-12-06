@@ -48,12 +48,26 @@ class RiskService(
 
     @Transactional(readOnly = true)
     fun list(page: Int, pageSize: Int): RiskPageView {
+        requireReleased()
         val result = risks.findAllBy(PageRequest.of(page, pageSize, REGISTER_ORDER))
         return RiskPageView(result.content.map { it.toView(matrix) }, page, pageSize, result.totalElements)
     }
 
     @Transactional(readOnly = true)
-    fun get(id: UUID): RiskView = (risks.findOneById(id) ?: throw RiskNotFoundException()).toView(matrix)
+    fun get(id: UUID): RiskView {
+        requireReleased()
+        return (risks.findOneById(id) ?: throw RiskNotFoundException()).toView(matrix)
+    }
+
+    /**
+     * PRODUCT.md: the client sees the risks once the consultant validates the roadmap (alinha#240, decision D3). Only
+     * `risk:read-draft` (the consultant) reads it before that. A permission of its own, so granting a client role
+     * `risk:edit` later does not also open the draft.
+     */
+    private fun requireReleased() {
+        if (permissions.has("risk", "read-draft")) return
+        if (roadmap.getIfAvailable()?.isValidated() != true) throw RegisterNotReleasedException()
+    }
 
     /**
      * Adds a risk, audits it and publishes [RiskRegistered], all in one transaction. [extraErrors] are checks made

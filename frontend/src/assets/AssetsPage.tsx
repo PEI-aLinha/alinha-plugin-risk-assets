@@ -155,7 +155,7 @@ function AssetsPage({ area }: { area: Area }) {
   const byService = params.get('view') === 'services'
   const owners = [...new Set(all.map((a) => a.owner))].sort((a, b) => a.localeCompare(b, 'pt'))
   // Without the register, "Sem riscos" would be a claim we cannot make: the column and the map wait for it.
-  const riskData = seeRisks ? risks.data : undefined
+  const riskData = seeRisks ? risks.data ?? undefined : undefined
   const riskLevel = riskData ? (id: string) => topRisk(riskData, id).level : undefined
   return (
     <>
