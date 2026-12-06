@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Button, Drawer, Stepper, useToast } from '@alinha/ui'
-import { DiscardDialog } from './DiscardDialog'
+import { Button, DiscardDialog, Drawer, Stepper, useToast } from '@alinha/ui'
 import { AssessFields, IdentifyFields, TreatFields } from './RiskFields'
 import { emptyForm, firstStepWithError, STEPS, toInput, validate } from './riskForm'
 import { useAllAssets, useRegisterRisk, useRiskOwners } from './queries'
