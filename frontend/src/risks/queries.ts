@@ -1,7 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { useApiMutation, useApiQuery, useHost } from '@alinha/plugin-sdk'
+import { ApiError, useApiMutation, useApiQuery, useHost } from '@alinha/plugin-sdk'
 import { allPages } from '../allPages'
-import { KEYS, type Risk, type RiskInput, type RiskMatrixConfig, type RiskOwner, type RiskUpdate } from './types'
+import {
+  KEYS, type Risk, type RiskInput, type RiskMatrixConfig, type RiskOwner, type RiskUpdate, type Roadmap,
+  type RoadmapSummary,
+} from './types'
+import { useRoadmapFramework } from './roadmapFramework'
 
 /** The register, highest score first (the server's order; the UI never sorts or computes levels again). */
 export function useAllRisks(enabled = true) {
@@ -22,7 +26,51 @@ export const useRiskMatrix = () =>
 export const useRiskOwners = () => useApiQuery<RiskOwner[]>(KEYS.owners, '/risk-assets/risk-owners')
 
 export const useRegisterRisk = () =>
-  useApiMutation<RiskInput, Risk>({ path: '/risk-assets/risks', invalidates: [KEYS.risks] })
+  useApiMutation<RiskInput, Risk>({ path: '/risk-assets/risks', invalidates: [KEYS.risks, KEYS.roadmap] })
 
 export const useUpdateRisk = (id: string) =>
-  useApiMutation<RiskUpdate, Risk>({ method: 'PUT', path: `/risk-assets/risks/${id}`, invalidates: [KEYS.risks] })
+  useApiMutation<RiskUpdate, Risk>({ method: 'PUT', path: `/risk-assets/risks/${id}`, invalidates: [KEYS.risks, KEYS.roadmap] })
+
+/**
+ * The organization's current roadmap of the chosen framework ([useRoadmapFramework]; the server's default without
+ * one), ranked by its risks (assessment plugin, `GET /assessment/roadmap`). Only for whoever has `roadmap:read`;
+ * `null` when there is no roadmap yet (`404`).
+ */
+export function useRoadmap() {
+  const { api, can } = useHost()
+  const framework = useRoadmapFramework()
+  const enabled = can('roadmap', 'read')
+  const path = framework ? `/assessment/roadmap?framework=${encodeURIComponent(framework)}` : '/assessment/roadmap'
+  return useQuery<Roadmap | null>({
+    queryKey: [...KEYS.roadmap, framework ?? 'default'],
+    queryFn: async ({ signal }) => {
+      try {
+        return await api<Roadmap>(path, { signal })
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return null
+        throw e
+      }
+    },
+    enabled,
+  })
+}
+
+/**
+ * The frameworks that have a roadmap (`GET /assessment/roadmaps`), NIS2/QNRCS first. Empty when the list cannot be
+ * read: the register then works on the default roadmap, as before roadmaps were per framework.
+ */
+export function useRoadmaps() {
+  const { api, can } = useHost()
+  return useQuery<RoadmapSummary[]>({
+    queryKey: [...KEYS.roadmaps],
+    queryFn: async ({ signal }) => {
+      try {
+        return await api<RoadmapSummary[]>('/assessment/roadmaps', { signal })
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return []
+        throw e
+      }
+    },
+    enabled: can('roadmap', 'read'),
+  })
+}

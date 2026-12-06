@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Download, ShieldAlert } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import { useHost, useUserNames } from '@alinha/plugin-sdk'
@@ -9,8 +10,11 @@ import { RiskEditDrawer } from './RiskEditDrawer'
 import { RiskReadDrawer } from './RiskReadDrawer'
 import { RiskTable, type RiskNames } from './RiskTable'
 import { RiskWizard } from './RiskWizard'
+import { RoadmapFrameworkPicker } from './RoadmapFrameworkPicker'
+import { RoadmapRaised } from './RoadmapRaised'
 import { SeverestRisk } from './SeverestRisk'
-import { useAllAssets, useAllRisks, useRiskMatrix } from './queries'
+import { useAllAssets, useAllRisks, useRiskMatrix, useRoadmap } from './queries'
+import { ROADMAP_PARAM, RoadmapFrameworkContext } from './roadmapFramework'
 import { ASSET_REMOVED, WHOLE_ORGANIZATION, type Risk } from './types'
 
 /**
@@ -18,9 +22,19 @@ import { ASSET_REMOVED, WHOLE_ORGANIZATION, type Risk } from './types'
  * reads them. The order and every risk's level come from the server; the page never computes either.
  *
  * URL state: `?risk=<id>` opens a risk, `?new=1[&asset=<id>]` the new-risk wizard, `?likelihood=&impact=` filters
- * the list by a cell of the heat map.
+ * the list by a cell of the heat map, `?roadmap=<framework>` picks the roadmap the register links to (one per
+ * framework; the server's default without it).
  */
 export function RisksPage() {
+  const [params] = useSearchParams()
+  return (
+    <RoadmapFrameworkContext.Provider value={params.get(ROADMAP_PARAM) ?? undefined}>
+      <RiskRegister />
+    </RoadmapFrameworkContext.Provider>
+  )
+}
+
+function RiskRegister() {
   const { can, organization } = useHost()
   const canEdit = can('risk', 'edit')
   const [params, setParams] = useSearchParams()
@@ -29,6 +43,9 @@ export function RisksPage() {
   const assets = useAllAssets()
   // Owners by name from the core's directory, so a former member keeps a label (risk-assets#26).
   const owners = useUserNames(risks.data?.map((r) => r.ownerId) ?? [])
+  const roadmap = useRoadmap()
+  /** The risk just saved and each action's rank before the save, for the "moved up the roadmap" message. */
+  const [saved, setSaved] = useState<{ risk: Risk; ranksBefore: Record<string, number> } | null>(null)
 
   const update = (change: (p: URLSearchParams) => void) =>
     setParams((current) => {
@@ -38,6 +55,11 @@ export function RisksPage() {
     })
   const openRisk = (risk: Risk) => update((p) => p.set('risk', risk.id))
   const closeDrawer = () => update((p) => ['risk', 'new', 'asset'].forEach((k) => p.delete(k)))
+  const closeAfterSave = (risk?: Risk) => {
+    // The roadmap query still holds the ranks from before the save: its refetch has only just been asked for.
+    if (risk) setSaved({ risk, ranksBefore: Object.fromEntries((roadmap.data?.actions ?? []).map((a) => [a.id, a.rank])) })
+    closeDrawer()
+  }
   const selected = cellOf(params)
   const select = (cell: MatrixCell | null) => update((p) => {
     p.delete('likelihood')
@@ -66,7 +88,7 @@ export function RisksPage() {
       actions={risks.data && risks.data.length > 0 && matrix.data ? (
         <>
           <Button variant="secondary" icon={<Download className="size-4" aria-hidden />}
-            onClick={() => downloadCsv(`registo-de-riscos-${organization?.slug ?? 'organizacao'}.csv`, risksCsv(risks.data, matrix.data, names, !canEdit))}>
+            onClick={() => downloadCsv(`registo-de-riscos-${organization?.slug ?? 'organizacao'}.csv`, risksCsv(risks.data, matrix.data, names, !canEdit, roadmap.data?.actions))}>
             Exportar registo
           </Button>
           {canEdit && <Button onClick={() => update((p) => p.set('new', '1'))}>Novo risco</Button>}
@@ -106,6 +128,20 @@ export function RisksPage() {
     <>
       {header}
       {!canEdit && <Note className="mb-6">Só de leitura: se algo não estiver certo, fale com a sua consultora.</Note>}
+      {canEdit && (
+        <RoadmapFrameworkPicker current={roadmap.data?.framework ?? params.get(ROADMAP_PARAM) ?? undefined}
+          onChange={(framework) => {
+            // The ranks kept for the "moved up" notice belong to the roadmap shown until now.
+            setSaved(null)
+            update((p) => p.set(ROADMAP_PARAM, framework))
+          }} />
+      )}
+      {canEdit && roadmap.data?.rankingApplied === false && (
+        <Note className="mb-6">
+          Neste momento não foi possível ordenar o roadmap pelos riscos, por isso as ações aparecem pela ordem planeada.
+          Atualize a página daqui a pouco.
+        </Note>
+      )}
       {all.length === 0 ? (
         <EmptyState icon={<ShieldAlert className="size-5" aria-hidden />} title="Ainda não há riscos registados"
           action={canEdit ? <Button onClick={() => update((p) => p.set('new', '1'))}>Registar o primeiro risco</Button> : undefined}>
@@ -113,16 +149,20 @@ export function RisksPage() {
         </EmptyState>
       ) : (
         <div className="flex flex-col gap-6">
+          {canEdit && saved && (
+            <RoadmapRaised key={`${saved.risk.id}-${saved.risk.version}`} risk={saved.risk} ranksBefore={saved.ranksBefore}
+              onDismiss={() => setSaved(null)} />
+          )}
           {canEdit && <NextAction risks={all} onOpen={openRisk} />}
           <SeverestRisk risks={all} assetName={names.asset(all[0])} onOpen={openRisk} forClient={!canEdit} />
           {canEdit ? <>{heatMap}{table}</> : <>{table}{heatMap}</>}
         </div>
       )}
-      {open && canEdit && <RiskEditDrawer key={`${open.id}-${open.version}`} risk={open} matrix={matrix.data} onClose={closeDrawer} />}
+      {open && canEdit && <RiskEditDrawer key={`${open.id}-${open.version}`} risk={open} matrix={matrix.data} onClose={closeAfterSave} />}
       {open && !canEdit && (
         <RiskReadDrawer risk={open} matrix={matrix.data} assetName={names.asset(open)} ownerName={names.owner(open)} onClose={closeDrawer} />
       )}
-      {wizard && <RiskWizard matrix={matrix.data} assetId={params.get('asset')} onClose={closeDrawer} />}
+      {wizard && <RiskWizard matrix={matrix.data} assetId={params.get('asset')} onClose={closeAfterSave} />}
     </>
   )
 }

@@ -1,17 +1,25 @@
 package pt.alinha.riskassets.internal.persistence
 
+import jakarta.persistence.CollectionTable
 import jakarta.persistence.Column
+import jakarta.persistence.ElementCollection
 import jakarta.persistence.Entity
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
+import jakarta.persistence.FetchType
 import jakarta.persistence.Id
+import jakarta.persistence.JoinColumn
 import jakarta.persistence.Table
 import jakarta.persistence.Version
+import org.hibernate.annotations.BatchSize
 import pt.alinha.core.tenant.TenantOwnedEntity
 import pt.alinha.riskassets.internal.domain.RiskData
 import pt.alinha.riskassets.internal.domain.RiskTreatment
 import java.time.Instant
 import java.util.UUID
+
+/** Risks whose linked actions are loaded in one select when a page of risks is read (no select per risk). */
+private const val LINKS_BATCH = 50
 
 @Entity
 @Table(schema = "riskassets", name = "risk")
@@ -56,12 +64,28 @@ class RiskEntity(
     var updatedAt: Instant = createdAt
         protected set
 
-    fun toData() =
-        RiskData(assetId, threat, vulnerability, likelihood, impact, treatment, ownerId, acceptanceJustification, plainLanguage)
+    /** Roadmap actions linked to the mitigation. Rows go with the risk, so the tenant filter of the risk covers them. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @BatchSize(size = LINKS_BATCH)
+    @CollectionTable(schema = "riskassets", name = "risk_action", joinColumns = [JoinColumn(name = "risk_id")])
+    protected var actionLinks: MutableSet<RiskActionLink> = mutableSetOf()
 
-    /** Applies [risk] and returns the names of the fields that changed (for the audit trail, no values). */
-    fun update(risk: RiskData, at: Instant): List<String> {
+    val actions: Set<RiskActionLink> get() = actionLinks.toSet()
+
+    val actionIds: Set<UUID> get() = actionLinks.mapTo(mutableSetOf()) { it.actionId }
+
+    fun toData() = RiskData(
+        assetId, threat, vulnerability, likelihood, impact, treatment, ownerId, acceptanceJustification, plainLanguage,
+        actionIds,
+    )
+
+    /**
+     * Applies [risk] and returns the names of the fields that changed (for the audit trail, no values). [links] are the
+     * resolved [RiskData.actionIds] plus any actions proposed with this save, with their controls.
+     */
+    fun update(risk: RiskData, at: Instant, links: Set<RiskActionLink> = emptySet()): List<String> {
         val before = toData()
+        val linkedIds = links.mapTo(mutableSetOf()) { it.actionId }
         val changed = listOfNotNull(
             "assetId".takeIf { before.assetId != risk.assetId },
             "threat".takeIf { before.threat != risk.threat },
@@ -72,6 +96,7 @@ class RiskEntity(
             "ownerId".takeIf { before.ownerId != risk.ownerId },
             "acceptanceJustification".takeIf { before.acceptanceJustification != risk.acceptanceJustification },
             "plainLanguage".takeIf { before.plainLanguage != risk.plainLanguage },
+            "actions".takeIf { before.actionIds != linkedIds },
         )
         if (changed.isEmpty()) return changed
         assetId = risk.assetId
@@ -84,7 +109,14 @@ class RiskEntity(
         ownerId = risk.ownerId
         acceptanceJustification = risk.acceptanceJustification
         plainLanguage = risk.plainLanguage
+        if (before.actionIds != linkedIds) linkActions(links)
         updatedAt = at
         return changed
+    }
+
+    /** Replaces the linked actions; [links] must be the resolved [RiskData.actionIds] plus new proposals. */
+    fun linkActions(links: Set<RiskActionLink>) {
+        actionLinks.retainAll(links)
+        actionLinks.addAll(links)
     }
 }

@@ -2,14 +2,15 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@alinha/plugin-sdk'
 import { RisksPage } from './RisksPage'
-import { ASSETS, ERP, MATRIX, OWNERS, RISKS, RUI, SERVER, USER_NAMES, page } from '../test/fixtures'
-import { fakeApi, renderWithHost } from '../test/renderWithHost'
+import { ACT_MFA, ASSETS, ERP, MATRIX, OWNERS, RISKS, ROADMAP, RUI, SERVER, USER_NAMES, page } from '../test/fixtures'
+import { fakeApi, renderWithHost, SAVE_WAIT_MS } from '../test/renderWithHost'
 
 const routes = (post: unknown = (_: string, init?: RequestInit) => ({ ...RISKS[0], ...JSON.parse(String(init?.body)), id: 'new' })) => ({
   '/risk-assets/risks?page=0&pageSize=100': page(RISKS),
   '/risk-assets/risk-matrix': MATRIX,
   '/risk-assets/assets?page=0&pageSize=100': page(ASSETS),
   '/risk-assets/risk-owners': OWNERS,
+  '/assessment/roadmap': ROADMAP,
   'POST /users/names': USER_NAMES,
   'POST /risk-assets/risks': post,
 })
@@ -20,9 +21,7 @@ const open = async (url = '/portfolio/acme/risks?new=1', api = fakeApi(routes())
   return { ...view, api, dialog }
 }
 
-/** The drawer closes only after the POST and the refetch of the list: slower than 1 s on a busy CI runner. */
-const SAVE_TIMEOUT_MS = 5_000
-/** Two waits of SAVE_TIMEOUT_MS each: more than Vitest's default 5 s per test. */
+/** Two waits of SAVE_WAIT_MS each: more than Vitest's default 5 s per test. */
 const SAVE_TEST_TIMEOUT_MS = 15_000
 
 const next = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole('button', { name: 'Seguinte' }))
@@ -87,17 +86,18 @@ describe('RiskWizard', () => {
     expect(within(dialog).getByText('Ransomware no servidor')).toBeInTheDocument() // the summary of step 1
 
     fireEvent.click(within(dialog).getByRole('radio', { name: /Mitigar/ }))
+    fireEvent.click(await within(dialog).findByRole('checkbox', { name: /Ativar dois fatores/ }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Registar risco' }))
 
     // The toast is shown just before the drawer closes: waiting for it gives the close the CI's time, not the default 1 s.
-    expect(await screen.findByText('Risco "Ransomware no servidor" registado', {}, { timeout: SAVE_TIMEOUT_MS })).toBeInTheDocument()
+    expect(await screen.findByText('Risco "Ransomware no servidor" registado', {}, { timeout: SAVE_WAIT_MS })).toBeInTheDocument()
     await waitFor(
       () => expect(screen.queryByRole('dialog', { name: 'Novo risco' })).not.toBeInTheDocument(),
-      { timeout: SAVE_TIMEOUT_MS },
+      { timeout: SAVE_WAIT_MS },
     )
     expect(sentBody(api)).toEqual({
       assetId: SERVER, threat: 'Ransomware no servidor', vulnerability: null, likelihood: 2, impact: 3, treatment: 'mitigate', ownerId: null,
-      acceptanceJustification: null, plainLanguage: null,
+      acceptanceJustification: null, plainLanguage: null, actionIds: [ACT_MFA], proposedActions: [],
     })
   }, SAVE_TEST_TIMEOUT_MS)
 
@@ -178,5 +178,79 @@ describe('RiskWizard', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Seguinte' }))
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Voltar' }))
     expect(await within(dialog).findByText(/Passo 1 de 3/)).toBeInTheDocument()
+  })
+
+  it('asks for a roadmap action to mitigate, suggested ones first', async () => {
+    const { dialog, api } = await open(`/portfolio/acme/risks?new=1&asset=${SERVER}`)
+    await toLastStep(dialog)
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Mitigar/ }))
+    const group = await within(dialog).findByRole('group', { name: 'Ações do roadmap que mitigam este risco' })
+    const boxes = await within(group).findAllByRole('checkbox')
+    // A server: MFA and backups are suggested, then the planned order.
+    expect(boxes.map((b) => b.closest('div')?.textContent)).toEqual([
+      expect.stringContaining('Ativar dois fatores'),
+      expect.stringContaining('Fazer e testar cópias'),
+      expect.stringContaining('Aprovar a Política'),
+    ])
+    expect(within(group).getAllByText(/sugerida para este ativo/)).toHaveLength(2)
+    expect(within(group).getByText(/sem prazo/)).toBeInTheDocument()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Registar risco' }))
+    expect(await within(dialog).findByText('Para mitigar, ligue pelo menos uma ação do roadmap (ou proponha uma nova).'))
+      .toBeInTheDocument()
+    expect(api.mock.calls.some(([p, init]) => p === '/risk-assets/risks' && (init as RequestInit | undefined)?.method === 'POST'))
+      .toBe(false)
+  })
+
+  it('proposes a new action that is sent with the risk, not before (alinha#239)', async () => {
+    const api = fakeApi(routes())
+    const { dialog } = await open(`/portfolio/acme/risks?new=1&asset=${SERVER}`, api)
+    await toLastStep(dialog)
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Mitigar/ }))
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Propor nova ação' }))
+    const input = within(dialog).getByRole('textbox', { name: /Nova ação para o roadmap/ })
+    fireEvent.change(input, { target: { value: 'abc' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Propor ação' }))
+    expect(await within(dialog).findByText('Descreva a ação em poucas palavras.')).toBeInTheDocument()
+
+    fireEvent.change(input, { target: { value: 'Isolar as cópias de segurança da rede' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Propor ação' }))
+    expect(within(dialog).getByRole('checkbox', { name: /Isolar as cópias de segurança da rede/ })).toBeChecked()
+    expect(api.mock.calls.some(([path]) => path === '/assessment/roadmap/actions')).toBe(false)
+
+    // The same title in another case is the same action.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Propor nova ação' }))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /Nova ação para o roadmap/ }),
+      { target: { value: 'ISOLAR as cópias de segurança da rede' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Propor ação' }))
+    expect(within(dialog).getByText('Já propôs esta ação.')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Registar risco' }))
+    await waitFor(() => expect(sentBody(api).proposedActions).toEqual(['Isolar as cópias de segurança da rede']))
+    expect(sentBody(api).actionIds).toEqual([])
+  })
+
+  it('a proposal can be taken back before saving', async () => {
+    const { dialog } = await open(`/portfolio/acme/risks?new=1&asset=${SERVER}`, fakeApi(routes()))
+    await toLastStep(dialog)
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Mitigar/ }))
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Propor nova ação' }))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /Nova ação para o roadmap/ }),
+      { target: { value: 'Isolar as cópias de segurança da rede' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Propor ação' }))
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Isolar as cópias de segurança da rede/ }))
+
+    expect(within(dialog).queryByRole('checkbox', { name: /Isolar as cópias de segurança da rede/ })).not.toBeInTheDocument()
+  })
+
+  it('cannot mitigate before the organization has a roadmap', async () => {
+    const noRoadmap = new ApiError(404, '/assessment/roadmap', undefined, { code: 'ROADMAP_NOT_FOUND', detail: 'x' })
+    const { dialog } = await open(undefined, fakeApi({ ...routes(), '/assessment/roadmap': noRoadmap }))
+    await toLastStep(dialog)
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Mitigar/ }))
+    expect(await within(dialog).findByText(/Ainda não há roadmap para esta organização/)).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Propor nova ação' })).not.toBeInTheDocument()
   })
 })
