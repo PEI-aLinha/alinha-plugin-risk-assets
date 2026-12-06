@@ -24,6 +24,8 @@ import org.springframework.test.web.servlet.put
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
+import pt.alinha.riskassets.internal.persistence.AssetEntity
+import pt.alinha.riskassets.internal.persistence.AssetRepository
 import pt.alinha.riskassets.internal.persistence.CriticalServiceEntity
 import pt.alinha.riskassets.internal.persistence.CriticalServiceRepository
 import java.sql.SQLException
@@ -34,6 +36,7 @@ import java.util.UUID
  * commits, and the delete holds it `FOR NO KEY UPDATE` from before it reads the links, so neither can slip past the
  * other: no foreign key 500, and no link dropped by the cascade without the asset's version bump and audit entry.
  * Each test tries the other side on another connection, with a short `lock_timeout`, while the request holds the lock.
+ * The same holds between a risk write and the delete of the asset it links (alinha#238).
  */
 @SpringBootTest(classes = [RiskAssetsTestApplication::class])
 @AutoConfigureMockMvc
@@ -57,8 +60,24 @@ class AssetServiceRaceTest {
             real.findLockedById(id).also { afterLock?.also { afterLock = null }?.invoke() }
     }
 
+    /** As [RacingServices], for the risk write's load of its asset and the asset delete's lock. */
+    class RacingAssets(private val real: AssetRepository) : AssetRepository by real {
+        @Volatile var afterShare: (() -> Unit)? = null
+        @Volatile var afterLock: (() -> Unit)? = null
+
+        override fun findSharedById(id: UUID): AssetEntity? =
+            real.findSharedById(id).also { afterShare?.also { afterShare = null }?.invoke() }
+
+        override fun findLockedById(id: UUID): AssetEntity? =
+            real.findLockedById(id).also { afterLock?.also { afterLock = null }?.invoke() }
+    }
+
     @TestConfiguration
     class RaceConfig {
+        @Bean
+        @Primary
+        fun racingAssets(@Qualifier("assetRepository") real: AssetRepository) = RacingAssets(real)
+
         @Bean
         @Primary
         fun racingServices(@Qualifier("criticalServiceRepository") real: CriticalServiceRepository) = RacingServices(real)
@@ -67,6 +86,7 @@ class AssetServiceRaceTest {
     @Autowired private lateinit var mvc: MockMvc
     @Autowired private lateinit var jdbc: JdbcTemplate
     @Autowired private lateinit var services: RacingServices
+    @Autowired private lateinit var assets: RacingAssets
     @Autowired private lateinit var transactions: PlatformTransactionManager
 
     private val tenant = UUID.randomUUID()
@@ -77,6 +97,8 @@ class AssetServiceRaceTest {
     fun noHooks() {
         services.afterLoad = null
         services.afterLock = null
+        assets.afterShare = null
+        assets.afterLock = null
     }
 
     /** Runs [sql] in its own transaction and connection, failing after 200 ms if it has to wait for a lock. */
@@ -145,5 +167,29 @@ class AssetServiceRaceTest {
             header("Authorization", "Bearer $responsible")
         }.andExpect { status { isNoContent() } }
         assertThat(services.afterLock == null).describedAs("the hook ran").isTrue()
+    }
+
+    @Test
+    fun `an asset cannot be deleted while a risk is being linked to it`() {
+        val asset = createAsset()
+        assets.afterShare = mustWait("select 1 from riskassets.asset where id = ?::uuid for update", asset)
+        mvc.post("/api/risk-assets/risks") {
+            header("Authorization", "Bearer ${bearer("consultant", tenant)}")
+            header("X-Alinha-Tenant", tenant)
+            contentType = MediaType.APPLICATION_JSON
+            content = """{"assetId":"$asset","threat":"Ransomware cifra o servidor","likelihood":2,"impact":3}"""
+        }.andExpect { status { isCreated() } }
+        assertThat(assets.afterShare == null).describedAs("the hook ran").isTrue()
+    }
+
+    @Test
+    fun `a risk cannot link an asset while it is being deleted`() {
+        val asset = createAsset()
+        // The same lock the risk write takes in findSharedById.
+        assets.afterLock = mustWait("select 1 from riskassets.asset where id = ?::uuid for share", asset)
+        mvc.delete("$ASSETS/$asset") {
+            header("Authorization", "Bearer $responsible")
+        }.andExpect { status { isNoContent() } }
+        assertThat(assets.afterLock == null).describedAs("the hook ran").isTrue()
     }
 }

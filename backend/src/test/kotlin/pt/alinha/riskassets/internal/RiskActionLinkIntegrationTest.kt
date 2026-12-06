@@ -218,7 +218,7 @@ class RiskActionLinkIntegrationTest {
 
     @Test
     fun `the public API gives the levels of the current organization only`() {
-        val asset = UUID.randomUUID()
+        val asset = UUID.fromString(mvc.createAsset(bearer("responsible", tenant)))
         val mfa = roadmap.add(tenant, "PR.AA-01")
         val high = register(body(actionIds = listOf(mfa), likelihood = 3, impact = 3, assetId = asset))
         val low = register(body(actionIds = listOf(mfa), likelihood = 1, impact = 1, threat = "Falha de energia"))
@@ -238,7 +238,7 @@ class RiskActionLinkIntegrationTest {
 
     @Test
     fun `before validation the public API shows no level to anyone but the consultant, asset pages included`() {
-        val asset = UUID.randomUUID()
+        val asset = UUID.fromString(mvc.createAsset(bearer("responsible", tenant)))
         val mfa = roadmap.add(tenant, "PR.AA-01")
         register(body(actionIds = listOf(mfa), assetId = asset))
         roadmap.unvalidate(tenant)

@@ -70,6 +70,12 @@ class RiskEntity(
     @CollectionTable(schema = "riskassets", name = "risk_action", joinColumns = [JoinColumn(name = "risk_id")])
     protected var actionLinks: MutableSet<RiskActionLink> = mutableSetOf()
 
+    /** The linked asset is being deleted: the risk stays, without the link. */
+    fun unlinkAsset(at: Instant) {
+        assetId = null
+        updatedAt = at
+    }
+
     val actions: Set<RiskActionLink> get() = actionLinks.toSet()
 
     val actionIds: Set<UUID> get() = actionLinks.mapTo(mutableSetOf()) { it.actionId }

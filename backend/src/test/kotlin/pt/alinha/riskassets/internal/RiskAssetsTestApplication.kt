@@ -102,24 +102,27 @@ class RiskAssetsTestApplication {
 }
 
 object RiskAssetsDatabase {
-    private const val MAX_POOL_SIZE = 4
-
     val postgres: PostgreSQLContainer = PostgreSQLContainer("postgres:17").apply { start() }
 
     fun register(registry: DynamicPropertyRegistry) {
         registry.add("spring.datasource.url", postgres::getJdbcUrl)
         registry.add("spring.datasource.username", postgres::getUsername)
         registry.add("spring.datasource.password", postgres::getPassword)
-        // Each test class registers its own properties, so each keeps its own cached context and pool: small pools
-        // keep them all under PostgreSQL's 100 connections.
-        registry.add("spring.datasource.hikari.maximum-pool-size") { MAX_POOL_SIZE }
         registry.add("spring.jpa.hibernate.ddl-auto") { "validate" }
         // As in the application: a session opened before the tenant is known would keep "no tenant".
         registry.add("spring.jpa.open-in-view") { "false" }
         registry.add("spring.flyway.locations") { "classpath:db/migration" }
         registry.add("spring.security.oauth2.resourceserver.jwt.issuer-uri") { "https://keycloak.test/realms/alinha" }
         registry.add("spring.security.oauth2.resourceserver.jwt.audiences") { "alinha-api" }
+        // Every test class has its own context (its own @DynamicPropertySource), and Spring keeps them all open. At
+        // Hikari's default of 10 connections each, eleven classes use up PostgreSQL's max_connections of 100 and the
+        // last context to start fails with "too many clients". As in the core's AuditTestSupport.
+        registry.add("spring.datasource.hikari.maximum-pool-size") { MAX_POOL_SIZE }
+        registry.add("spring.datasource.hikari.minimum-idle") { 1 }
     }
+
+    /** Enough for a request plus the second connection the race tests open while it holds its lock. */
+    private const val MAX_POOL_SIZE = 4
 }
 
 /**

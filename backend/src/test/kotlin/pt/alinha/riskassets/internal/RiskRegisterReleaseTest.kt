@@ -12,6 +12,7 @@ import pt.alinha.core.compliance.RoadmapActions
 import pt.alinha.core.tenant.CorrelationContext
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.riskassets.internal.domain.RiskMatrix
+import pt.alinha.riskassets.internal.persistence.AssetRepository
 import pt.alinha.riskassets.internal.persistence.RiskRepository
 import java.util.UUID
 
@@ -27,8 +28,9 @@ class RiskRegisterReleaseTest {
     }
 
     private val service = RiskService(
-        risks, mock(RiskMatrix::class.java), mock(AuditTrail::class.java), mock(ApplicationEventPublisher::class.java),
-        mock(TenantContext::class.java), mock(CorrelationContext::class.java), noRoadmap, readOnly,
+        risks, mock(AssetRepository::class.java), mock(RiskMatrix::class.java), mock(AuditTrail::class.java),
+        mock(ApplicationEventPublisher::class.java), mock(TenantContext::class.java), mock(CorrelationContext::class.java),
+        noRoadmap, readOnly,
     )
 
     @Test
