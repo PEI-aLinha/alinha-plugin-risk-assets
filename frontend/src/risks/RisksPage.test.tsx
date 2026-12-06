@@ -2,8 +2,11 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '@alinha/plugin-sdk'
 import { RisksPage } from './RisksPage'
-import { ASSETS, MATRIX, MATRIX_5X5, OWNERS, RISKS, page, risk } from '../test/fixtures'
-import { RESPONSIBLE, fakeApi, renderWithHost } from '../test/renderWithHost'
+import { ANA, ASSETS, MATRIX, MATRIX_5X5, OWNERS, RISKS, ROADMAP, USER_NAMES, page, risk } from '../test/fixtures'
+import { RESPONSIBLE, fakeApi, renderWithHost, SAVE_WAIT_MS } from '../test/renderWithHost'
+
+/** A Designated Officer once the roadmap is validated (assessment#8): reads it too. */
+const VALIDATED = (resource: string, action = 'read') => (resource === 'roadmap' && action === 'read') || RESPONSIBLE(resource, action)
 
 const LIST = '/risk-assets/risks?page=0&pageSize=100'
 const ASSET_LIST = '/risk-assets/assets?page=0&pageSize=100'
@@ -13,6 +16,7 @@ const routes = (over: Record<string, unknown> = {}) => ({
   '/risk-assets/risk-matrix': MATRIX,
   [ASSET_LIST]: page(ASSETS),
   '/risk-assets/risk-owners': OWNERS,
+  'POST /users/names': USER_NAMES,
   ...over,
 })
 
@@ -39,7 +43,7 @@ describe('RisksPage', () => {
     const [first, , third] = within(table).getAllByRole('row').slice(1)
     expect(within(first).getByText('Servidor de produção')).toBeInTheDocument()
     expect(within(first).getByText('Mitigar')).toBeInTheDocument()
-    expect(within(first).getByText('Rui Santos')).toBeInTheDocument()
+    expect(await within(first).findByText('Rui Santos')).toBeInTheDocument()
     expect(within(third).getByText('Toda a organização')).toBeInTheDocument()
     expect(within(third).getByText('Aceitar')).toBeInTheDocument()
     expect(within(first).getByText('Ransomware no servidor de produção')).toBeInTheDocument()
@@ -117,6 +121,101 @@ describe('RisksPage', () => {
     expect(await screen.findByRole('dialog', { name: 'Ransomware no servidor de produção' })).toBeInTheDocument()
   })
 
+  it('asks to link roadmap actions to a high risk being mitigated without any', async () => {
+    const unlinked = [{ ...RISKS[0], actionIds: [] }, ...RISKS.slice(1)]
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes({ [LIST]: page(unlinked) })) } })
+    const next = await screen.findByRole('region', { name: 'Próxima ação' })
+    expect(within(next).getByRole('heading', { name: 'Ligue ações do roadmap a 1 risco alto' })).toBeInTheDocument()
+    expect(within(next).getByText(/Ao mitigar, ligue ações do roadmap: sobem de prioridade\./)).toBeInTheDocument()
+  })
+
+  it('counts the roadmap actions linked to each risk', async () => {
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes()) } })
+    const table = await screen.findByRole('table', { name: /Riscos registados/ })
+    expect(within(table).getByRole('columnheader', { name: 'Ações ligadas' })).toBeInTheDocument()
+    const [first, second] = within(table).getAllByRole('row').slice(1)
+    expect(within(first).getByText('2 ações')).toBeInTheDocument()
+    expect(within(second).getByText('Nenhuma')).toBeInTheDocument()
+    // Sorting by it brings the risks without actions first, on request.
+    fireEvent.click(within(within(table).getByRole('columnheader', { name: 'Ações ligadas' })).getByRole('button'))
+    fireEvent.click(within(within(table).getByRole('columnheader', { name: 'Ações ligadas' })).getByRole('button'))
+    expect(within(table).getAllByRole('row').slice(1).at(-1)).toHaveTextContent('Ransomware no servidor de produção')
+  })
+
+  it('tells the consultant when the roadmap could not be ordered by the risks', async () => {
+    const unranked = { ...ROADMAP, rankingVersion: 'planned-order/1', rankingApplied: false }
+    renderWithHost(<RisksPage />, { url: '/portfolio/acme/risks', host: { api: fakeApi(routes({ '/assessment/roadmap': unranked })) } })
+    expect(await screen.findByText(/não foi possível ordenar o roadmap pelos riscos/)).toBeInTheDocument()
+  })
+
+  it('offers one roadmap per framework when several have one, and reads the chosen one', async () => {
+    const roadmaps = [
+      { framework: 'nis2-qnrcs', frameworkTitle: 'NIS2 — Regime Jurídico da Cibersegurança', roadmapId: 'rm1', assessmentId: 'a1', validated: false, generatedAt: '2026-12-01T10:00:00Z' },
+      { framework: 'soc-cmm', frameworkTitle: 'SOC-CMM — Maturidade das operações de segurança', roadmapId: 'rm2', assessmentId: 'a2', validated: false, generatedAt: '2026-12-02T10:00:00Z' },
+    ]
+    const api = fakeApi(routes({
+      '/assessment/roadmaps': roadmaps,
+      '/assessment/roadmap': { ...ROADMAP, framework: 'nis2-qnrcs' },
+      '/assessment/roadmap?framework=soc-cmm': { ...ROADMAP, id: 'rm2', framework: 'soc-cmm', actions: [] },
+    }))
+    const { router } = renderWithHost(<RisksPage />, { host: { api } })
+
+    const nis2 = await screen.findByRole('radio', { name: 'NIS2' })
+    expect(nis2).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('radio', { name: 'SOC-CMM' }))
+
+    await waitFor(() => expect(router.state.location.search).toContain('roadmap=soc-cmm'))
+    await waitFor(() => expect(api).toHaveBeenCalledWith('/assessment/roadmap?framework=soc-cmm', expect.anything()))
+  })
+
+  it('shows no roadmap choice with a single framework', async () => {
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes({ '/assessment/roadmaps': [], '/assessment/roadmap': ROADMAP })) } })
+    await screen.findByRole('heading', { name: /Riscos registados/ })
+    expect(screen.queryByText('As ações que ligar ou propuser vão para o roadmap escolhido.')).not.toBeInTheDocument()
+  })
+
+  it('says nothing about the ordering when the roadmap is ranked', async () => {
+    renderWithHost(<RisksPage />, { url: '/portfolio/acme/risks', host: { api: fakeApi(routes({ '/assessment/roadmap': { ...ROADMAP, rankingApplied: true } })) } })
+    await screen.findByRole('table', { name: /Riscos registados/ })
+    expect(screen.queryByText(/não foi possível ordenar o roadmap/)).not.toBeInTheDocument()
+  })
+
+  it('says nothing about the roadmap when a save moved no action', async () => {
+    const api = fakeApi(routes({ '/assessment/roadmap': ROADMAP, 'PUT /risk-assets/risks/r1': { ...RISKS[0], version: 4 } }))
+    renderWithHost(<RisksPage />, { url: '/portfolio/acme/risks?risk=r1', host: { api } })
+    const dialog = await screen.findByRole('dialog', { name: 'Ransomware no servidor de produção' })
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /^Fragilidade/ }), { target: { value: 'Sem cópias fora do servidor' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar alterações' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ransomware no servidor de produção' })).not.toBeInTheDocument(),
+      { timeout: SAVE_WAIT_MS })
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(api.mock.calls.length))
+    expect(screen.queryByText(/subiram no roadmap/)).not.toBeInTheDocument()
+  })
+
+  it('says the linked actions moved up the roadmap after saving a high risk, with before and after', async () => {
+    // Before the save the backups action is 3rd; the save raises it to 2nd.
+    const lower = { ...ROADMAP, actions: ROADMAP.actions.map((a) => (a.rank === 2 ? { ...a, rank: 3 } : a.rank === 3 ? { ...a, rank: 2 } : a)) }
+    let savedOnce = false
+    const api = fakeApi(routes({
+      '/assessment/roadmap': () => (savedOnce ? ROADMAP : lower),
+      'PUT /risk-assets/risks/r1': () => { savedOnce = true; return { ...RISKS[0], version: 4 } },
+    }))
+    renderWithHost(<RisksPage />, { url: '/portfolio/acme/risks?risk=r1', host: { api } })
+    const dialog = await screen.findByRole('dialog', { name: 'Ransomware no servidor de produção' })
+    fireEvent.change(within(dialog).getByRole('textbox', { name: /^Fragilidade/ }), { target: { value: 'Sem cópias fora do servidor' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar alterações' }))
+    // The page is inert while the drawer closes (slower on CI): wait for it to go before using the notice.
+    // The drawer closes only once the save answers, which can take over a second on a busy runner.
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ransomware no servidor de produção' })).not.toBeInTheDocument(),
+      { timeout: SAVE_WAIT_MS })
+    const status = await screen.findByText('As ações ligadas ao risco "Ransomware no servidor de produção" subiram no roadmap.',
+      {}, { timeout: SAVE_WAIT_MS })
+    fireEvent.click(await within(status.closest('[role="status"]') as HTMLElement).findByRole('button', { name: 'Ver antes e depois' }))
+    const before = await screen.findByRole('dialog', { name: 'Antes e depois no roadmap' })
+    expect(within(before).getByLabelText('Subiu 1 posições: era a 3.ª, agora é a 2.ª')).toBeInTheDocument()
+    expect(within(before).getAllByRole('listitem')).toHaveLength(1)
+  })
+
   it('shows no next action when every high risk has a treatment', async () => {
     renderWithHost(<RisksPage />, { host: { api: fakeApi(routes()) } })
     await screen.findByRole('table', { name: /Riscos registados/ })
@@ -133,6 +232,14 @@ describe('RisksPage', () => {
     expect(await urls[0].text()).toContain('Ransomware no servidor de produção')
   })
 
+  it('tells the Designated Officer the register opens once the roadmap is validated (alinha#240)', async () => {
+    const notReleased = new ApiError(409, LIST, undefined, { code: 'ROADMAP_NOT_VALIDATED', detail: 'x' })
+    renderWithHost(<RisksPage />, { url: '/org/acme/risks', host: { can: RESPONSIBLE, api: fakeApi(routes({ [LIST]: notReleased })) } })
+
+    expect(await screen.findByText('Os riscos ainda estão em preparação')).toBeInTheDocument()
+    expect(screen.getByText('O registo de riscos fica disponível depois de o consultor validar o roadmap.')).toBeInTheDocument()
+  })
+
   it('lets the Designated Officer read the register, without editing', async () => {
     renderWithHost(<RisksPage />, { url: '/org/acme/risks?risk=r1', host: { can: RESPONSIBLE, api: fakeApi(routes()) } })
 
@@ -147,7 +254,7 @@ describe('RisksPage', () => {
     const drawer = await screen.findByRole('dialog', { name: 'Um vírus pode parar a produção durante dias.' })
     expect(within(drawer).getByText('Ransomware no servidor de produção')).toBeInTheDocument()
     expect(within(drawer).getByText('Média × Alto = 6 (probabilidade × impacto)')).toBeInTheDocument()
-    expect(within(drawer).getByText('Rui Santos')).toBeInTheDocument()
+    expect(await within(drawer).findByText('Rui Santos')).toBeInTheDocument()
     expect(within(drawer).queryByRole('textbox')).not.toBeInTheDocument()
     expect(within(drawer).queryByRole('button', { name: 'Guardar alterações' })).not.toBeInTheDocument()
   })
@@ -158,6 +265,25 @@ describe('RisksPage', () => {
     expect(within(drawer).getByText('Porque foi aceite')).toBeInTheDocument()
     expect(within(drawer).getByText('Formação anual já cobre o essencial.')).toBeInTheDocument()
     expect(within(drawer).queryByText('Nome técnico')).not.toBeInTheDocument()
+  })
+
+  it('shows the Designated Officer the roadmap actions that reduce a risk, once the roadmap can be read', async () => {
+    renderWithHost(<RisksPage />, { url: '/org/acme/risks?risk=r1', host: { can: VALIDATED, api: fakeApi(routes({ '/assessment/roadmap': ROADMAP })) } })
+    const drawer = await screen.findByRole('dialog', { name: 'Um vírus pode parar a produção durante dias.' })
+    const section = await within(drawer).findByRole('region', { name: 'Ações do roadmap que reduzem este risco' })
+    expect(within(section).getByText('Ativar dois fatores no acesso remoto')).toBeInTheDocument()
+    expect(within(section).getByText('1.ª no roadmap')).toBeInTheDocument()
+    expect(within(section).getByText('Regulamento 756/2026, anexos I e III, PR.GA-3')).toBeInTheDocument()
+    const table = screen.getByRole('table', { name: /Riscos registados/, hidden: true })
+    expect(within(table).getByText(/2 ações no roadmap/)).toBeInTheDocument()
+  })
+
+  it('hides the roadmap actions from the Designated Officer until the roadmap is validated', async () => {
+    const api = fakeApi(routes())
+    renderWithHost(<RisksPage />, { url: '/org/acme/risks?risk=r1', host: { can: RESPONSIBLE, api } })
+    const drawer = await screen.findByRole('dialog', { name: 'Um vírus pode parar a produção durante dias.' })
+    expect(within(drawer).queryByText('Ações do roadmap que reduzem este risco')).not.toBeInTheDocument()
+    expect(api.mock.calls.some(([path]) => path === '/assessment/roadmap')).toBe(false)
   })
 
   it('does not open the wizard for the Designated Officer', async () => {
@@ -192,5 +318,33 @@ describe('RisksPage', () => {
     })
     const table = await screen.findByRole('table', { name: /Riscos registados/ })
     expect(within(table).getAllByRole('row')).toHaveLength(4)
+  })
+
+  it('names a former owner from the directory, not from the current members (risk-assets#26)', async () => {
+    const former = risk({ id: 'r9', threat: 'Fuga de dados de clientes', ownerId: ANA })
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes({ [LIST]: page([former]) })) } })
+
+    const table = await screen.findByRole('table', { name: /Riscos registados/ })
+    expect(await within(table).findByText('Utilizador removido')).toBeInTheDocument()
+  })
+
+  it('asks the directory for the owners of the register, once', async () => {
+    const api = fakeApi(routes())
+    renderWithHost(<RisksPage />, { host: { api } })
+
+    await screen.findByRole('table', { name: /Riscos registados/ })
+    await waitFor(() => expect(api.mock.calls.filter(([p]) => p === '/users/names')).toHaveLength(1))
+    const [, init] = api.mock.calls.find(([p]) => p === '/users/names')!
+    expect(JSON.parse((init as RequestInit).body as string)).toEqual({ subjects: [OWNERS[0].id] })
+  })
+
+  it('still shows the register, never an id, when the names cannot be read', async () => {
+    renderWithHost(<RisksPage />, {
+      host: { api: fakeApi(routes({ 'POST /users/names': new ApiError(503, 'x', undefined, { code: 'IDENTITY_UNAVAILABLE', detail: 'x' }) })) },
+    })
+
+    const table = await screen.findByRole('table', { name: /Riscos registados/ })
+    await waitFor(() => expect(rows()[0]).toHaveTextContent('Utilizador'))
+    expect(table).not.toHaveTextContent(OWNERS[0].id)
   })
 })

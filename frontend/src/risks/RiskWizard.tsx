@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react'
-import { Button, Drawer, Stepper, useToast } from '@alinha/ui'
-import { DiscardDialog } from './DiscardDialog'
+import { Button, DiscardDialog, Drawer, Stepper, useToast } from '@alinha/ui'
 import { AssessFields, IdentifyFields, TreatFields } from './RiskFields'
 import { emptyForm, firstStepWithError, STEPS, toInput, validate } from './riskForm'
 import { useAllAssets, useRegisterRisk, useRiskOwners } from './queries'
+import { useRoadmapFramework } from './roadmapFramework'
 import { serverErrors, useRiskFormState } from './useRiskFormState'
 import { WHOLE_ORGANIZATION, type Asset, type Risk, type RiskMatrixConfig } from './types'
 
@@ -24,6 +24,7 @@ export function RiskWizard({ matrix, assetId = null, onClose }: RiskWizardProps)
   const assets = useAllAssets()
   const owners = useRiskOwners()
   const register = useRegisterRisk()
+  const roadmapFramework = useRoadmapFramework()
   const toast = useToast()
   const server = serverErrors(register.error)
   const last = step === STEPS.length - 1
@@ -41,7 +42,7 @@ export function RiskWizard({ matrix, assetId = null, onClose }: RiskWizardProps)
       setStep(step + 1)
       return
     }
-    register.mutate(toInput(form), {
+    register.mutate(toInput(form, roadmapFramework), {
       onSuccess: (risk) => {
         toast.show(`Risco "${risk.threat}" registado`, 'success')
         onClose(risk)
@@ -79,7 +80,8 @@ export function RiskWizard({ matrix, assetId = null, onClose }: RiskWizardProps)
           <form id={formId} noValidate onSubmit={next} className="flex flex-col gap-[18px]">
             {step === 0 && <IdentifyFields form={form} errors={errors} onChange={state.change} assets={assets} />}
             {step === 1 && <AssessFields form={form} errors={errors} onChange={state.change} matrix={matrix} />}
-            {step === 2 && <TreatFields form={form} errors={errors} onChange={state.change} owners={owners} />}
+            {step === 2 && <TreatFields form={form} errors={errors} onChange={state.change} owners={owners}
+              assetType={assets.data?.find((a) => a.id === form.assetId)?.type} />}
             {server.general && <p role="alert" className="text-[0.8125rem] font-semibold text-danger">{server.general}</p>}
           </form>
         </div>

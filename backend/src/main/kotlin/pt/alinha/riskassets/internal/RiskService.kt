@@ -1,12 +1,15 @@
 package pt.alinha.riskassets.internal
 
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import pt.alinha.core.access.Permissions
 import pt.alinha.core.audit.AuditTrail
+import pt.alinha.core.compliance.RoadmapActions
 import pt.alinha.core.tenant.CorrelationContext
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.riskassets.events.RiskRegistered
@@ -17,6 +20,7 @@ import pt.alinha.riskassets.internal.domain.RiskMatrix
 import pt.alinha.riskassets.internal.domain.RiskValidator
 import pt.alinha.riskassets.internal.domain.Validation
 import pt.alinha.riskassets.internal.persistence.AssetRepository
+import pt.alinha.riskassets.internal.persistence.RiskActionLink
 import pt.alinha.riskassets.internal.persistence.RiskEntity
 import pt.alinha.riskassets.internal.persistence.RiskRepository
 import java.time.Instant
@@ -38,17 +42,34 @@ class RiskService(
     private val events: ApplicationEventPublisher,
     private val tenants: TenantContext,
     private val correlation: CorrelationContext,
+    /** The assessment plugin's roadmap, through the core; absent when no plugin implements it (then nothing links). */
+    private val roadmap: ObjectProvider<RoadmapActions>,
+    private val permissions: Permissions,
 ) {
     fun matrix(): RiskMatrixView = matrix.toView()
 
     @Transactional(readOnly = true)
     fun list(page: Int, pageSize: Int): RiskPageView {
+        requireReleased()
         val result = risks.findAllBy(PageRequest.of(page, pageSize, REGISTER_ORDER))
         return RiskPageView(result.content.map { it.toView(matrix) }, page, pageSize, result.totalElements)
     }
 
     @Transactional(readOnly = true)
-    fun get(id: UUID): RiskView = (risks.findOneById(id) ?: throw RiskNotFoundException()).toView(matrix)
+    fun get(id: UUID): RiskView {
+        requireReleased()
+        return (risks.findOneById(id) ?: throw RiskNotFoundException()).toView(matrix)
+    }
+
+    /**
+     * PRODUCT.md: the client sees the risks once the consultant validates the roadmap (alinha#240, decision D3). Only
+     * `risk:read-draft` (the consultant) reads it before that. A permission of its own, so granting a client role
+     * `risk:edit` later does not also open the draft.
+     */
+    private fun requireReleased() {
+        if (permissions.has("risk", "read-draft")) return
+        if (roadmap.getIfAvailable()?.isValidated() != true) throw RegisterNotReleasedException()
+    }
 
     /**
      * Adds a risk, audits it and publishes [RiskRegistered], all in one transaction. [extraErrors] are checks made
@@ -57,12 +78,17 @@ class RiskService(
     @Transactional
     fun register(input: RiskInput, extraErrors: List<FieldError> = emptyList()): RiskView {
         val risk = validated(input, extraErrors)
+        val links = resolveLinks(risk.actionIds, stored = emptySet()) + proposeActions(risk)
         val now = Instant.now()
-        val entity = risks.saveAndFlush(RiskEntity(UUID.randomUUID(), now, risk))
+        val entity = risks.saveAndFlush(RiskEntity(UUID.randomUUID(), now, risk).apply { linkActions(links) })
         val level = matrix.levelOf(entity.score)
         audit.record(
             "risk.registered", RISK_ENTITY_TYPE, entity.id.toString(),
-            mapOf("assetId" to entity.assetId?.toString(), "level" to level.name.lowercase()),
+            mapOf(
+                "assetId" to entity.assetId?.toString(),
+                "level" to level.name.lowercase(),
+                "actionIds" to entity.actionIds.map(UUID::toString).sorted(),
+            ),
         )
         events.publishEvent(RiskRegistered(tenants.current(), correlation.current(), entity.id, now))
         return entity.toView(matrix)
@@ -85,8 +111,10 @@ class RiskService(
         } + extraErrors
         // A value saved under an older, larger scale may be kept as it is; only a new value must be on the scale.
         val risk = validated(input, missingVersion, stored = entity.toData())
+        val links = resolveLinks(risk.actionIds, stored = entity.actions) + proposeActions(risk)
         val levelBefore = matrix.levelOf(entity.score)
-        val changed = entity.update(risk, Instant.now())
+        val actionsBefore = entity.actionIds
+        val changed = entity.update(risk, Instant.now(), links)
         if (changed.isEmpty()) return entity.toView(matrix)
         val saved = risks.saveAndFlush(entity)
         val levelAfter = matrix.levelOf(saved.score)
@@ -96,10 +124,53 @@ class RiskService(
                 put("levelBefore", levelBefore.name.lowercase())
                 put("level", levelAfter.name.lowercase())
             }
+            if ("actions" in changed) {
+                put("actionsAdded", (saved.actionIds - actionsBefore).map(UUID::toString).sorted())
+                put("actionsRemoved", (actionsBefore - saved.actionIds).map(UUID::toString).sorted())
+            }
         }
         audit.record("risk.updated", RISK_ENTITY_TYPE, saved.id.toString(), details)
         return saved.toView(matrix)
     }
+
+    /**
+     * The links for [ids]. An action already linked to this risk is kept as it is, even when it belongs to an older
+     * roadmap, so the risk's other fields can still be changed; a new id must be an action of the organization's
+     * current roadmap. Another organization's action, or any unknown id, refuses the whole write (nothing is saved).
+     */
+    private fun resolveLinks(ids: Set<UUID>, stored: Set<RiskActionLink>): Set<RiskActionLink> {
+        val kept = stored.filterTo(mutableSetOf()) { it.actionId in ids }
+        val newIds = ids - kept.mapTo(mutableSetOf()) { it.actionId }
+        if (newIds.isEmpty()) return kept
+        val found = roadmap.getIfAvailable()?.find(newIds).orEmpty().associateBy { it.id }
+        if (!found.keys.containsAll(newIds)) {
+            throw InvalidRiskException(listOf(FieldError("actionIds", "Ação do roadmap desconhecida.")))
+        }
+        return kept + newIds.map { RiskActionLink(it, found.getValue(it).controlId) }
+    }
+
+    /**
+     * Creates the actions proposed in the risk form at the end of the current roadmap of the risk's
+     * [RiskData.roadmapFramework] (the default roadmap without one), in this transaction: they exist only if the risk
+     * is saved (alinha#239). A framework without a roadmap is answered as no roadmap (`422` field `proposedActions`).
+     * Called after every check, so a refused risk proposes nothing. Writing to the
+     * roadmap needs `roadmap:edit` as well as the endpoint's `risk:edit` (403 otherwise), as on the roadmap's own
+     * endpoint, so `risk:edit` alone never adds roadmap actions.
+     */
+    private fun proposeActions(risk: RiskData): Set<RiskActionLink> {
+        val titles = risk.proposedActions
+        if (titles.isEmpty()) return emptySet()
+        permissions.require("roadmap", "edit")
+        val roadmapActions = roadmap.getIfAvailable() ?: throw noRoadmap()
+        return titles.mapTo(mutableSetOf()) { title ->
+            val ref = roadmapActions.addProposed(title, risk.roadmapFramework) ?: throw noRoadmap()
+            RiskActionLink(ref.id, ref.controlId)
+        }
+    }
+
+    private fun noRoadmap() = InvalidRiskException(
+        listOf(FieldError("proposedActions", "Ainda não há roadmap para esta organização: não é possível propor ações.")),
+    )
 
     private fun validated(input: RiskInput, extraErrors: List<FieldError> = emptyList(), stored: RiskData? = null): RiskData =
         when (val result = RiskValidator.validate(input, matrix, extraErrors + assetErrors(input.assetId), stored)) {

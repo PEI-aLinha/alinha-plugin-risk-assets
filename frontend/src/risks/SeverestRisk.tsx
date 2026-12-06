@@ -22,7 +22,7 @@ export function SeverestRisk({ risks, assetName, onOpen, forClient = false }: {
           <RiskBadge level={top.level} size="lg" />
           <p className="text-[1.125rem] font-bold text-ink">{forClient ? clientTitle(top) : top.threat}</p>
         </div>
-        <p className="text-[0.875rem] text-ink-soft">{assetName}</p>
+        <p className="text-[0.9375rem] text-ink-soft">{assetName}</p>
         {ties > 0 && (
           <p className="text-[0.8125rem] text-ink-soft">
             {ties === 1 ? 'Há mais 1 risco com a mesma gravidade.' : `Há mais ${ties} riscos com a mesma gravidade.`}

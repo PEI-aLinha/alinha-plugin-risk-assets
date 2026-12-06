@@ -46,7 +46,7 @@ class RiskValidatorTest {
 
     @Test
     fun `a justification is dropped with any other treatment`() {
-        val mitigated = (RiskValidator.validate(valid.copy(treatment = "mitigate", acceptanceJustification = "Já não"), matrix) as Validation.Valid).value
+        val mitigated = (RiskValidator.validate(valid.copy(treatment = "mitigate", acceptanceJustification = "Já não", actionIds = listOf(UUID.randomUUID())), matrix) as Validation.Valid).value
         assertThat(mitigated.acceptanceJustification).isNull()
         val undecided = (RiskValidator.validate(valid.copy(acceptanceJustification = "x".repeat(2000)), matrix) as Validation.Valid).value
         assertThat(undecided.acceptanceJustification).isNull()
@@ -92,5 +92,93 @@ class RiskValidatorTest {
     fun `refuses text that is too long`() {
         assertThat(errorsOf(valid.copy(threat = "a".repeat(THREAT_MAX + 1), vulnerability = "b".repeat(VULNERABILITY_MAX + 1))))
             .containsExactly("threat", "vulnerability")
+    }
+
+    @Test
+    fun `a mitigated risk needs at least one roadmap action`() {
+        assertThat(errorsOf(valid.copy(treatment = "mitigate"))).containsExactly("actionIds")
+        assertThat(errorsOf(valid.copy(treatment = "mitigate", actionIds = emptyList()))).containsExactly("actionIds")
+    }
+
+    @Test
+    fun `only a mitigated risk links roadmap actions`() {
+        val action = listOf(UUID.randomUUID())
+        assertThat(errorsOf(valid.copy(treatment = "accept", acceptanceJustification = "Custo alto", actionIds = action)))
+            .containsExactly("actionIds")
+        assertThat(errorsOf(valid.copy(actionIds = action))).containsExactly("actionIds")
+    }
+
+    @Test
+    fun `drops repeated actions and refuses more than the limit`() {
+        val action = UUID.randomUUID()
+        val risk = (RiskValidator.validate(valid.copy(treatment = "mitigate", actionIds = listOf(action, action)), matrix) as Validation.Valid).value
+        assertThat(risk.actionIds).containsExactly(action)
+        val many = List(LINKED_ACTIONS_MAX + 1) { UUID.randomUUID() }
+        assertThat(errorsOf(valid.copy(treatment = "mitigate", actionIds = many))).containsExactly("actionIds")
+    }
+
+    private fun stored(input: RiskInput) = (RiskValidator.validate(input, matrix) as Validation.Valid).value
+
+    private fun errorsOf(input: RiskInput, stored: RiskData?) =
+        (RiskValidator.validate(input, matrix, stored = stored) as? Validation.Invalid)?.errors?.map { it.field }.orEmpty()
+
+    @Test
+    fun `a risk mitigated before actions were required keeps its treatment without links (alinha#239)`() {
+        val legacy = stored(valid).copy(treatment = RiskTreatment.MITIGATE, actionIds = emptySet())
+
+        assertThat(errorsOf(valid.copy(treatment = "mitigate", plainLanguage = "Outra frase"), legacy)).isEmpty()
+    }
+
+    @Test
+    fun `a mitigated risk cannot drop its last link`() {
+        val linked = stored(valid).copy(treatment = RiskTreatment.MITIGATE, actionIds = setOf(UUID.randomUUID()))
+
+        assertThat(errorsOf(valid.copy(treatment = "mitigate"), linked)).containsExactly("actionIds")
+    }
+
+    @Test
+    fun `changing the treatment to mitigate needs a link, even on an old risk`() {
+        assertThat(errorsOf(valid.copy(treatment = "mitigate"), stored(valid))).containsExactly("actionIds")
+    }
+
+    @Test
+    fun `the threat needs 5 characters and an acceptance justification 10, as in the prototype`() {
+        assertThat(errorsOf(valid.copy(threat = " Fogo ", treatment = "accept", acceptanceJustification = "Caro dema"), null))
+            .containsExactly("threat", "acceptanceJustification")
+        assertThat(errorsOf(valid.copy(threat = "Fogos", treatment = "accept", acceptanceJustification = "Caro demais"), null)).isEmpty()
+    }
+
+    @Test
+    fun `shorter texts saved before the minimum stay valid while unchanged`() {
+        val old = stored(valid).copy(threat = "Fogo", treatment = RiskTreatment.ACCEPT, acceptanceJustification = "Caro")
+        val unchanged = valid.copy(threat = "Fogo", treatment = "accept", acceptanceJustification = "Caro", impact = 3)
+
+        assertThat(errorsOf(unchanged, old)).isEmpty()
+        assertThat(errorsOf(unchanged.copy(threat = "Gelo"), old)).containsExactly("threat")
+    }
+
+    @Test
+    fun `a proposed action counts as the link a mitigated risk needs`() {
+        val risk = stored(valid.copy(treatment = "mitigate", proposedActions = listOf("  Separar cópias  ", "Separar cópias", " ")))
+
+        assertThat(risk.proposedActions).containsExactly("Separar cópias")
+        assertThat(risk.actionIds).isEmpty()
+    }
+
+    @Test
+    fun `proposals need 5 characters, a mitigated risk, and count towards the limit`() {
+        assertThat(errorsOf(valid.copy(treatment = "mitigate", proposedActions = listOf("Fogo")), null))
+            .containsExactly("proposedActions")
+        assertThat(errorsOf(valid.copy(proposedActions = listOf("Separar cópias")), null)).containsExactly("actionIds")
+        val full = List(LINKED_ACTIONS_MAX) { UUID.randomUUID() }
+        assertThat(errorsOf(valid.copy(treatment = "mitigate", actionIds = full, proposedActions = listOf("Separar cópias")), null))
+            .containsExactly("actionIds")
+    }
+
+    @Test
+    fun `the same proposal in another case is proposed once`() {
+        val risk = stored(valid.copy(treatment = "mitigate", proposedActions = listOf("Ativar MFA", "ativar mfa ")))
+
+        assertThat(risk.proposedActions).containsExactly("Ativar MFA")
     }
 }
