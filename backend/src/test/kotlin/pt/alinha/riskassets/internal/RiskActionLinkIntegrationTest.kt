@@ -90,10 +90,11 @@ class RiskActionLinkIntegrationTest {
     private fun auditDetails(action: String): List<String> = jdbc.queryForList(
         "select details::text from audit.audit_event where tenant_id = ? and action = ? order by occurred_at",
         String::class.java, tenant, action,
-    )
+    ).requireNoNulls()
 
     private fun links(riskId: String): List<UUID> =
         jdbc.queryForList("select action_id from riskassets.risk_action where risk_id = ?::uuid", UUID::class.java, riskId)
+            .requireNoNulls()
 
     private fun <T> asTenant(tenant: UUID = this.tenant, block: () -> T): T {
         // The test context binds a mock request to this thread, and runAs refuses to run inside a request.
