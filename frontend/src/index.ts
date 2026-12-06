@@ -1,7 +1,8 @@
 import { definePlugin } from '@alinha/plugin-sdk'
-import { Boxes, ShieldAlert } from 'lucide-react'
+import { Boxes, Grid3x3 } from 'lucide-react'
 import { ClientAssetsPage, ConsultantAssetsPage } from './assets/AssetsPage'
 import { RisksPage } from './risks/RisksPage'
+import { useRiskAssetsSearch } from './search'
 
 /**
  * The plugin's frontend entry point. The shell reads this object and mounts
@@ -30,10 +31,11 @@ export default definePlugin({
       risks,
     ],
   },
+  useSearchEntries: useRiskAssetsSearch,
   nav: [
-    { label: 'Ativos', path: 'assets', area: 'client', icon: Boxes, resource: 'asset', order: 50 },
+    { label: 'Ativos', path: 'assets', area: 'client', icon: Boxes, resource: 'asset', order: 50, mobileOrder: 30 },
     { label: 'Ativos', path: 'assets', area: 'consultant', icon: Boxes, resource: 'asset', order: 50 },
-    { label: 'Riscos', path: 'risks', area: 'client', icon: ShieldAlert, resource: 'risk', order: 55 },
-    { label: 'Riscos', path: 'risks', area: 'consultant', icon: ShieldAlert, resource: 'risk', order: 55 },
+    { label: 'Riscos', path: 'risks', area: 'client', icon: Grid3x3, resource: 'risk', order: 55, mobileOrder: 40 },
+    { label: 'Riscos', path: 'risks', area: 'consultant', icon: Grid3x3, resource: 'risk', order: 55 },
   ],
 })

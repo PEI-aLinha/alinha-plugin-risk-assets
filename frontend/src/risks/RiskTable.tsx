@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Avatar, DataTable, RiskBadge, initialsOf, type ColumnDef } from '@alinha/ui'
+import { Avatar, Badge, DataTable, RiskBadge, initialsOf, type ColumnDef } from '@alinha/ui'
 import { clientTitle, TREATMENT_LABEL, type Risk } from './types'
 
 export interface RiskNames {
@@ -19,6 +19,20 @@ interface RiskTableProps {
 
 const treatment = (r: Risk) => (r.treatment ? TREATMENT_LABEL[r.treatment] : <span className="text-muted">Por decidir</span>)
 
+/** `1 ação`, `2 ações`. */
+export const actionCount = (n: number) => `${n} ${n === 1 ? 'ação' : 'ações'}`
+
+const linkedActions = (r: Risk) =>
+  r.actionIds.length ? <Badge tone="neutral">{actionCount(r.actionIds.length)}</Badge> : <span className="text-xs text-muted">Nenhuma</span>
+
+/** The client's "what is being done": the treatment and, when mitigating, how many roadmap actions reduce it. */
+const clientTreatment = (r: Risk) => (
+  <span>
+    {treatment(r)}
+    {r.actionIds.length > 0 && <span className="text-ink-soft"> · {actionCount(r.actionIds.length)} no roadmap</span>}
+  </span>
+)
+
 function Person({ name }: { name: string | null }) {
   if (!name) return <span className="text-muted">—</span>
   return (
@@ -29,7 +43,10 @@ function Person({ name }: { name: string | null }) {
   )
 }
 
-/** The register in the server's order (highest score first): no column re-sorts it, so the list reads top-down. */
+/**
+ * The register in the server's order (highest score first), so the list reads top-down. Only "Ações ligadas" can
+ * re-sort it, on request.
+ */
 export function RiskTable({ risks, names, highlightId, onOpen, forClient = false, empty }: RiskTableProps) {
   const title = (r: Risk) => (forClient ? clientTitle(r) : r.threat)
   const riskCell = (r: Risk) => (
@@ -46,14 +63,19 @@ export function RiskTable({ risks, names, highlightId, onOpen, forClient = false
     ? [
         level,
         { id: 'risk', header: 'O que pode acontecer', enableSorting: false, cell: ({ row }) => riskCell(row.original) },
-        { id: 'treatment', header: 'O que está a ser feito', enableSorting: false, meta: { width: 220 }, cell: ({ row }) => treatment(row.original) },
+        { id: 'treatment', header: 'O que está a ser feito', enableSorting: false, meta: { width: 260 }, cell: ({ row }) => clientTreatment(row.original) },
       ]
     : [
         level,
         { id: 'risk', header: 'Risco', enableSorting: false, cell: ({ row }) => riskCell(row.original) },
         { id: 'treatment', header: 'Tratamento', enableSorting: false, meta: { width: 140 }, cell: ({ row }) => treatment(row.original) },
         {
-          id: 'owner', header: 'Responsável pelo risco', enableSorting: false, meta: { width: 220 },
+          // The one column that sorts (prototype): to find the risks that still need actions.
+          id: 'actions', header: 'Ações ligadas', accessorFn: (r) => r.actionIds.length, sortDescFirst: true,
+          meta: { width: 112 }, cell: ({ row }) => linkedActions(row.original),
+        },
+        {
+          id: 'owner', header: 'Responsável pelo risco', enableSorting: false, meta: { width: 190 },
           cell: ({ row }) => <Person name={names.owner(row.original)} />,
         },
       ]
@@ -66,7 +88,10 @@ export function RiskTable({ risks, names, highlightId, onOpen, forClient = false
           <div className="min-w-0">
             <p className="font-bold text-ink">{title(r)}</p>
             <p className="text-[0.8125rem] text-ink-soft">{names.asset(r)}</p>
-            <p className="mt-1 text-[0.8125rem] text-ink-soft">{r.treatment ? TREATMENT_LABEL[r.treatment] : 'Por decidir'}</p>
+            <p className="mt-1 text-[0.8125rem] text-ink-soft">
+              {r.treatment ? TREATMENT_LABEL[r.treatment] : 'Sem tratamento'}
+              {r.actionIds.length > 0 && ` · ${actionCount(r.actionIds.length)}`}
+            </p>
           </div>
           <RiskBadge level={r.level} />
         </div>

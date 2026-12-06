@@ -1,13 +1,13 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { errorMessage } from '@alinha/plugin-sdk'
-import { Button, Drawer, Note, RiskBadge, Tabs, useToast } from '@alinha/ui'
+import { Button, DiscardDialog, Drawer, Note, RiskBadge, Tabs, useToast } from '@alinha/ui'
 import { useCanReadHistory } from '../history/EntityHistory'
-import { DiscardDialog } from './DiscardDialog'
 import { RiskHistory } from './RiskHistory'
 import { AssessFields, IdentifyFields, TreatFields } from './RiskFields'
 import { formOf, toInput, validate } from './riskForm'
 import { useAllAssets, useRiskOwners, useUpdateRisk } from './queries'
+import { useRoadmapFramework } from './roadmapFramework'
 import { serverErrors, useRiskFormState } from './useRiskFormState'
 import { KEYS, type Risk, type RiskMatrixConfig } from './types'
 
@@ -16,7 +16,7 @@ import { KEYS, type Risk, type RiskMatrixConfig } from './types'
  * the meantime the server answers 409 and the person reloads. The page keys this drawer by the risk's version, so a
  * reload opens it again with the saved data.
  */
-export function RiskEditDrawer({ risk, matrix, onClose }: { risk: Risk; matrix: RiskMatrixConfig; onClose: () => void }) {
+export function RiskEditDrawer({ risk, matrix, onClose }: { risk: Risk; matrix: RiskMatrixConfig; onClose: (saved?: Risk) => void }) {
   const [initial] = useState(() => formOf(risk))
   const state = useRiskFormState(initial)
   const { form, errors } = state
@@ -26,21 +26,22 @@ export function RiskEditDrawer({ risk, matrix, onClose }: { risk: Risk; matrix: 
   const assets = useAllAssets()
   const owners = useRiskOwners()
   const update = useUpdateRisk(risk.id)
+  const roadmapFramework = useRoadmapFramework()
   const queryClient = useQueryClient()
   const toast = useToast()
   const server = serverErrors(update.error)
 
   const save = (e: FormEvent) => {
     e.preventDefault()
-    const own = validate(form)
+    const own = validate(form, undefined, initial)
     if (Object.keys(own).length > 0) {
       state.fail(own)
       return
     }
-    update.mutate({ ...toInput(form), version: risk.version }, {
-      onSuccess: () => {
+    update.mutate({ ...toInput(form, roadmapFramework), version: risk.version }, {
+      onSuccess: (saved) => {
         toast.show('Risco atualizado', 'success')
-        onClose()
+        onClose(saved)
       },
       onError: (error) => state.fail(serverErrors(error).fields, 'server'),
     })
@@ -54,7 +55,8 @@ export function RiskEditDrawer({ risk, matrix, onClose }: { risk: Risk; matrix: 
       <form id={formId} noValidate onSubmit={save} className="flex flex-col gap-[18px]">
         <Section title="Identificar"><IdentifyFields form={form} errors={errors} onChange={state.change} assets={assets} /></Section>
         <Section title="Avaliar"><AssessFields form={form} errors={errors} onChange={state.change} matrix={matrix} /></Section>
-        <Section title="Tratar"><TreatFields form={form} errors={errors} onChange={state.change} owners={owners} /></Section>
+        <Section title="Tratar"><TreatFields form={form} errors={errors} onChange={state.change} owners={owners}
+              assetType={assets.data?.find((a) => a.id === form.assetId)?.type} /></Section>
         {server.conflict && (
           <Note>
             <span className="flex flex-col items-start gap-2">
@@ -90,7 +92,7 @@ export function RiskEditDrawer({ risk, matrix, onClose }: { risk: Risk; matrix: 
           ]} />
         ) : formView}
       </Drawer>
-      <DiscardDialog open={asking} what="as alterações" onKeep={() => setAsking(false)} onDiscard={onClose} />
+      <DiscardDialog open={asking} what="as alterações" onKeep={() => setAsking(false)} onDiscard={() => onClose()} />
     </>
   )
 }

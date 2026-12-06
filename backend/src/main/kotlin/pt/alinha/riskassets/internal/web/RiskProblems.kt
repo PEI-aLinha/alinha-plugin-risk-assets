@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 import pt.alinha.riskassets.internal.InvalidRiskException
+import pt.alinha.riskassets.internal.RegisterNotReleasedException
 import pt.alinha.riskassets.internal.RiskNotFoundException
 import pt.alinha.riskassets.internal.StaleRiskVersionException
 
@@ -50,6 +51,12 @@ class RiskProblems {
     @ExceptionHandler
     fun notFound(e: RiskNotFoundException) =
         problem(HttpStatus.NOT_FOUND, "RISK_NOT_FOUND", "Este risco não existe ou foi removido.")
+
+    @ExceptionHandler
+    fun notReleased(e: RegisterNotReleasedException) = problem(
+        HttpStatus.CONFLICT, "ROADMAP_NOT_VALIDATED",
+        "O registo de riscos fica disponível depois de o consultor validar o roadmap.",
+    )
 
     @ExceptionHandler(StaleRiskVersionException::class, ObjectOptimisticLockingFailureException::class)
     fun stale() = problem(

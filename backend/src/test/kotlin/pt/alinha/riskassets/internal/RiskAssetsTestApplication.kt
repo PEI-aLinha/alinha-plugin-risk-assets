@@ -17,12 +17,15 @@ import org.testcontainers.postgresql.PostgreSQLContainer
 import pt.alinha.pluginapi.TenantId
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import pt.alinha.core.access.Permissions
 import pt.alinha.core.access.internal.AccessWebConfig
 import pt.alinha.core.access.internal.RequiresPermissionInterceptor
 import pt.alinha.core.access.internal.RolePermissionRegistry
 import pt.alinha.core.access.internal.SecurityConfig
 import pt.alinha.core.audit.internal.AuditActor
 import pt.alinha.core.audit.internal.JpaAuditTrail
+import pt.alinha.core.compliance.RoadmapActionRef
+import pt.alinha.core.compliance.RoadmapActions
 import pt.alinha.core.identity.DisplayName
 import pt.alinha.core.identity.DisplayNameKind
 import pt.alinha.core.identity.UserDirectory
@@ -67,10 +70,18 @@ import pt.alinha.riskassets.internal.web.RiskProblems
     AssetInventory::class, AssetController::class,
     InventoryExport::class, InventoryExportController::class,
     RiskService::class, RiskController::class, RiskProblems::class, RiskOwners::class,
+    RiskAssetsApiService::class,
 )
 class RiskAssetsTestApplication {
     @Bean
     fun fakeMembership(tenants: TenantContext) = FakeMembership(tenants)
+
+    @Bean
+    fun fakeRoadmap(tenants: TenantContext) = FakeRoadmap(tenants)
+
+    @Bean
+    @Primary
+    fun fakePermissions(registry: RolePermissionRegistry, tenants: TenantContext) = FakePermissions(registry, tenants)
 
     @Bean
     fun fakeUserDirectory() = FakeUserDirectory()
@@ -91,12 +102,17 @@ class RiskAssetsTestApplication {
 }
 
 object RiskAssetsDatabase {
+    private const val MAX_POOL_SIZE = 4
+
     val postgres: PostgreSQLContainer = PostgreSQLContainer("postgres:17").apply { start() }
 
     fun register(registry: DynamicPropertyRegistry) {
         registry.add("spring.datasource.url", postgres::getJdbcUrl)
         registry.add("spring.datasource.username", postgres::getUsername)
         registry.add("spring.datasource.password", postgres::getPassword)
+        // Each test class registers its own properties, so each keeps its own cached context and pool: small pools
+        // keep them all under PostgreSQL's 100 connections.
+        registry.add("spring.datasource.hikari.maximum-pool-size") { MAX_POOL_SIZE }
         registry.add("spring.jpa.hibernate.ddl-auto") { "validate" }
         // As in the application: a session opened before the tenant is known would keep "no tenant".
         registry.add("spring.jpa.open-in-view") { "false" }
@@ -138,6 +154,92 @@ class FakeMembership(private val tenants: TenantContext) : TenantMembership {
     override fun revokeInvitation(invitationId: UUID) = throw UnsupportedOperationException()
     override fun acceptForCurrentUser(token: String): TenantId = throw UnsupportedOperationException()
     override fun removeAnalyst(subject: String) = throw UnsupportedOperationException()
+}
+
+/**
+ * The assessment plugin's roadmap, without the assessment plugin: tests add actions to an organization's roadmap with
+ * [add]. Like the real one, [find] answers for the current tenant only.
+ */
+class FakeRoadmap(private val tenants: TenantContext) : RoadmapActions {
+    private val actions = ConcurrentHashMap<TenantId, List<RoadmapActionRef>>()
+
+    /** A new action of [tenant]'s roadmap, closing [controlId]. */
+    fun add(tenant: UUID, controlId: String? = "GV.OC-01"): UUID {
+        val action = RoadmapActionRef(UUID.randomUUID(), UUID.nameUUIDFromBytes(tenant.toString().toByteArray()), controlId)
+        actions.merge(TenantId(tenant), listOf(action)) { a, b -> a + b }
+        return action.id
+    }
+
+    private val proposals = ConcurrentHashMap<TenantId, List<String>>()
+    private val frameworks = ConcurrentHashMap<TenantId, List<String?>>()
+    private val withoutRoadmap = ConcurrentHashMap.newKeySet<TenantId>()
+    private val notValidated = ConcurrentHashMap.newKeySet<TenantId>()
+
+    fun reset(tenant: UUID) {
+        actions.remove(TenantId(tenant))
+        proposals.remove(TenantId(tenant))
+        frameworks.remove(TenantId(tenant))
+        withoutRoadmap.remove(TenantId(tenant))
+        notValidated.remove(TenantId(tenant))
+    }
+
+    /** [tenant]'s roadmap is still a draft: the client does not see the register yet. Validated by default. */
+    fun unvalidate(tenant: UUID) {
+        notValidated += TenantId(tenant)
+    }
+
+    /** The consultant validates [tenant]'s roadmap. */
+    fun validate(tenant: UUID) {
+        notValidated -= TenantId(tenant)
+    }
+
+    override fun isValidated(): Boolean = tenants.current() !in notValidated
+
+    /** [tenant] has no roadmap yet: proposals are refused. */
+    fun removeRoadmap(tenant: UUID) {
+        withoutRoadmap += TenantId(tenant)
+    }
+
+    /** Titles proposed through [addProposed] for [tenant], in order. */
+    fun proposed(tenant: UUID): List<String> = proposals[TenantId(tenant)].orEmpty()
+
+    /** The framework each proposal of [tenant] was made for (null: the default roadmap), in order. */
+    fun proposedFor(tenant: UUID): List<String?> = frameworks[TenantId(tenant)].orEmpty()
+
+    override fun find(ids: Collection<UUID>): List<RoadmapActionRef> =
+        actions[tenants.current()].orEmpty().filter { it.id in ids }
+
+    override fun addProposed(title: String): RoadmapActionRef? = addProposed(title, null)
+
+    override fun addProposed(title: String, framework: String?): RoadmapActionRef? {
+        val tenant = tenants.current()
+        if (tenant in withoutRoadmap) return null
+        val action = RoadmapActionRef(UUID.randomUUID(), UUID.nameUUIDFromBytes(tenant.toString().toByteArray()), null)
+        actions.merge(tenant, listOf(action)) { a, b -> a + b }
+        proposals.merge(tenant, listOf(title)) { a, b -> a + b }
+        frameworks.merge(tenant, listOf(framework)) { a, b -> a + b }
+        return action
+    }
+}
+
+/**
+ * The core's permission check, plus `roadmap:edit`, which the assessment plugin declares and is not here: as in the
+ * application, whoever may edit risks (the consultant) may edit the roadmap, unless a test takes it away with
+ * [withoutRoadmapEdit] to cover a role that would have `risk:edit` only.
+ */
+class FakePermissions(private val registry: RolePermissionRegistry, private val tenants: TenantContext) : Permissions {
+    private val denied = ConcurrentHashMap.newKeySet<TenantId>()
+
+    fun withoutRoadmapEdit(tenant: UUID) {
+        denied += TenantId(tenant)
+    }
+
+    override fun has(resource: String, action: String): Boolean =
+        if (resource == "roadmap" && action == "edit") {
+            tenants.current() !in denied && registry.has("risk", "edit")
+        } else {
+            registry.has(resource, action)
+        }
 }
 
 /**
