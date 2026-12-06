@@ -39,12 +39,18 @@ private fun riskBody(
     version: Long? = null,
     justification: String? = if (treatment == "accept") "O custo de tratar é maior do que o impacto previsto" else null,
     plainLanguage: String? = null,
+    actionIds: List<UUID> = emptyList(),
+    proposedActions: List<String> = emptyList(),
+    roadmapFramework: String? = null,
 ) = """
     {${version?.let { "\"version\": $it," } ?: ""}
      "threat": "$threat", "vulnerability": "Cópias de segurança no mesmo servidor",
      "likelihood": $likelihood, "impact": $impact, "treatment": ${treatment?.let { "\"$it\"" } ?: "null"},
      "acceptanceJustification": ${justification?.let { "\"$it\"" } ?: "null"},
-     "plainLanguage": ${plainLanguage?.let { "\"$it\"" } ?: "null"}}
+     "plainLanguage": ${plainLanguage?.let { "\"$it\"" } ?: "null"},
+     "actionIds": [${actionIds.joinToString { "\"$it\"" }}],
+     "proposedActions": [${proposedActions.joinToString { "\"$it\"" }}],
+     "roadmapFramework": ${roadmapFramework?.let { "\"$it\"" } ?: "null"}}
 """.trimIndent()
 
 @SpringBootTest(classes = [RiskAssetsTestApplication::class])
@@ -63,6 +69,8 @@ class RiskRegisterIntegrationTest {
     @Autowired private lateinit var tx: TransactionTemplate
     @Autowired private lateinit var repository: RiskRepository
     @Autowired private lateinit var tenants: TenantContext
+    @Autowired private lateinit var roadmap: FakeRoadmap
+    @Autowired private lateinit var permissions: FakePermissions
 
     private lateinit var tenant: UUID
 
@@ -105,7 +113,7 @@ class RiskRegisterIntegrationTest {
 
     @Test
     fun `a consultant registers a risk and the server computes its level`() {
-        register(riskBody(likelihood = 2, impact = 3, treatment = "mitigate")).andExpect {
+        register(riskBody(likelihood = 2, impact = 3, treatment = "mitigate", actionIds = listOf(roadmap.add(tenant)))).andExpect {
             status { isCreated() }
             jsonPath("$.score") { value(6) }
             jsonPath("$.level") { value("high") }
@@ -113,6 +121,134 @@ class RiskRegisterIntegrationTest {
             jsonPath("$.version") { value(0) }
             jsonPath("$.assetId") { value(null) }
         }
+    }
+
+    @Test
+    fun `an action proposed in the risk form is created with the risk and linked to it`() {
+        val id = registeredId(riskBody(treatment = "mitigate", proposedActions = listOf("Separar as cópias de segurança")))
+
+        assertThat(roadmap.proposed(tenant)).containsExactly("Separar as cópias de segurança")
+        read("$RISKS/$id").andExpect { jsonPath("$.actionIds.length()") { value(1) } }
+    }
+
+    @Test
+    fun `an action proposed for a framework goes to that framework's roadmap, the default without one`() {
+        registeredId(
+            riskBody(treatment = "mitigate", proposedActions = listOf("Medir o tempo de resposta"), roadmapFramework = "soc-cmm"),
+        )
+        registeredId(riskBody(treatment = "mitigate", proposedActions = listOf("Separar as cópias de segurança")))
+
+        assertThat(roadmap.proposedFor(tenant)).containsExactly("soc-cmm", null)
+    }
+
+    @Test
+    fun `a roadmap framework that is not a catalogue id is a field error`() {
+        register(
+            riskBody(treatment = "mitigate", proposedActions = listOf("Medir o tempo de resposta"), roadmapFramework = "../x"),
+        )
+            .andExpect {
+                status { isUnprocessableEntity() }
+                jsonPath("$.errors[0].field") { value("roadmapFramework") }
+            }
+        assertThat(roadmap.proposed(tenant)).isEmpty()
+    }
+
+    @Test
+    fun `a refused risk proposes no action`() {
+        register(riskBody(threat = "", treatment = "mitigate", proposedActions = listOf("Separar as cópias de segurança")))
+            .andExpect { status { isUnprocessableEntity() } }
+
+        assertThat(roadmap.proposed(tenant)).isEmpty()
+    }
+
+    @Test
+    fun `without a roadmap a proposal is a field error and the risk is not saved`() {
+        roadmap.removeRoadmap(tenant)
+
+        register(riskBody(treatment = "mitigate", proposedActions = listOf("Separar as cópias de segurança"))).andExpect {
+            status { isUnprocessableEntity() }
+            jsonPath("$.errors[0].field") { value("proposedActions") }
+        }
+        assertThat(jdbc.queryForObject("select count(*) from riskassets.risk where tenant_id = ?", Long::class.java, tenant))
+            .isZero()
+    }
+
+    @Test
+    fun `the Designated Officer reads the register only after the roadmap is validated (alinha#240)`() {
+        val id = registeredId()
+        roadmap.unvalidate(tenant)
+
+        read(RISKS).andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("ROADMAP_NOT_VALIDATED") }
+        }
+        read("$RISKS/$id").andExpect { status { isConflict() } }
+        read(RISKS, role = "consultant").andExpect { status { isOk() } }
+        read("$RISKS/$id", role = "consultant").andExpect { status { isOk() } }
+
+        roadmap.validate(tenant)
+
+        read(RISKS).andExpect { status { isOk() } }
+        read("$RISKS/$id").andExpect { status { isOk() } }
+    }
+
+    @Test
+    fun `the consultant is never held back, before or after validation`() {
+        val id = registeredId()
+
+        roadmap.unvalidate(tenant)
+        read(RISKS, role = "consultant").andExpect { status { isOk() }; jsonPath("$.total") { value(1) } }
+        read("$RISKS/$id", role = "consultant").andExpect { status { isOk() } }
+
+        roadmap.validate(tenant)
+        read(RISKS, role = "consultant").andExpect { status { isOk() } }
+        read("$RISKS/$id", role = "consultant").andExpect { status { isOk() } }
+    }
+
+    @Test
+    fun `before validation one risk is a 409, not a 404, whether it exists or not`() {
+        val id = registeredId()
+        roadmap.unvalidate(tenant)
+
+        // Same answer for a real id and an unknown one, so the Designated Officer cannot probe which risks exist.
+        listOf(id, UUID.randomUUID().toString()).forEach { riskId ->
+            read("$RISKS/$riskId").andExpect {
+                status { isConflict() }
+                jsonPath("$.code") { value("ROADMAP_NOT_VALIDATED") }
+            }
+        }
+    }
+
+    @Test
+    fun `validating one organization's roadmap does not open another's register`() {
+        val other = UUID.randomUUID()
+        registeredId()
+        register(tenant = other).andExpect { status { isCreated() } }
+        roadmap.unvalidate(tenant)
+        roadmap.unvalidate(other)
+
+        roadmap.validate(tenant)
+
+        read(RISKS).andExpect { status { isOk() }; jsonPath("$.total") { value(1) } }
+        read(RISKS, tenant = other).andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("ROADMAP_NOT_VALIDATED") }
+        }
+    }
+
+    @Test
+    fun `proposing an action needs roadmap edit, not only risk edit`() {
+        permissions.withoutRoadmapEdit(tenant)
+
+        register(riskBody(treatment = "mitigate", proposedActions = listOf("Separar as cópias de segurança")))
+            .andExpect { status { isForbidden() } }
+        assertThat(roadmap.proposed(tenant)).isEmpty()
+        assertThat(jdbc.queryForObject("select count(*) from riskassets.risk where tenant_id = ?", Long::class.java, tenant))
+            .isZero()
+        assertThat(audit("risk.registered")).isEmpty()
+
+        // Linking existing actions is a change to the risk only: risk:edit is enough.
+        register(riskBody(treatment = "mitigate", actionIds = listOf(roadmap.add(tenant)))).andExpect { status { isCreated() } }
     }
 
     @Test
@@ -145,16 +281,16 @@ class RiskRegisterIntegrationTest {
 
     @Test
     fun `the register lists the highest score first`() {
-        registeredId(riskBody(threat = "Baixo", likelihood = 1, impact = 1))
-        registeredId(riskBody(threat = "Alto", likelihood = 3, impact = 3))
-        registeredId(riskBody(threat = "Médio", likelihood = 2, impact = 2))
+        registeredId(riskBody(threat = "Risco baixo", likelihood = 1, impact = 1))
+        registeredId(riskBody(threat = "Risco alto", likelihood = 3, impact = 3))
+        registeredId(riskBody(threat = "Risco médio", likelihood = 2, impact = 2))
 
         read("$RISKS?pageSize=2").andExpect {
             status { isOk() }
             jsonPath("$.total") { value(3) }
             jsonPath("$.items.length()") { value(2) }
-            jsonPath("$.items[0].threat") { value("Alto") }
-            jsonPath("$.items[1].threat") { value("Médio") }
+            jsonPath("$.items[0].threat") { value("Risco alto") }
+            jsonPath("$.items[1].threat") { value("Risco médio") }
         }
     }
 
@@ -244,7 +380,7 @@ class RiskRegisterIntegrationTest {
             jsonPath("$.errors[0].field") { value("acceptanceJustification") }
         }
         // Another treatment drops the justification; the audit names the fields, never their text.
-        update(id, riskBody(treatment = "mitigate", version = 0)).andExpect {
+        update(id, riskBody(treatment = "mitigate", version = 0, actionIds = listOf(roadmap.add(tenant)))).andExpect {
             status { isOk() }
             jsonPath("$.acceptanceJustification") { value(null) }
             jsonPath("$.plainLanguage") { value(null) }

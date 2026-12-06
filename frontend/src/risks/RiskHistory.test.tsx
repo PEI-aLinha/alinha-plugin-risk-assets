@@ -32,7 +32,19 @@ describe('RiskHistory', () => {
       .toBe('alterou a probabilidade e o tratamento; o nível passou de alto para médio')
     expect(describeEvent(event('risk.updated', { changed: ['threat', 'vulnerability', 'ownerId'] })))
       .toBe('alterou a ameaça, a fragilidade e o responsável')
+    expect(describeEvent(event('risk.updated', { changed: ['treatment', 'actions'] })))
+      .toBe('alterou o tratamento e as ações do roadmap')
     expect(describeEvent(event('risk.updated', {}))).toBe('alterou o risco')
+  })
+
+  it('names the linked roadmap actions when the roadmap has them, and counts them otherwise', () => {
+    const titleOf = (id: string) => ({ a: 'MFA', b: 'Cópias' } as Record<string, string>)[id]
+    expect(describeEvent(event('risk.registered', { level: 'high', actionIds: ['a', 'b'] }), titleOf))
+      .toBe('registou o risco, com nível alto, ligado a 2 ações do roadmap: "MFA" e "Cópias"')
+    expect(describeEvent(event('risk.updated', { changed: ['threat', 'actions'], actionsAdded: ['a'], actionsRemoved: ['gone'] }), titleOf))
+      .toBe('alterou a ameaça; ligou o risco a 1 ação do roadmap: "MFA"; desligou 1 ação do roadmap')
+    expect(describeEvent(event('risk.updated', { changed: ['actions'], actionsAdded: ['a'] })))
+      .toBe('ligou o risco a 1 ação do roadmap')
   })
 
   it('lists who changed the risk, the reader by name and other consultants as the consultant', async () => {

@@ -9,6 +9,8 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['./src/test/setup.ts'],
+    // Above the 5 s waits of src/test/setup.ts: a slow CI step must fail on its assertion, not on the test clock.
+    testTimeout: 15_000,
     coverage: {
       provider: 'v8',
       // lcov paths relative to the plugin root, where its CI runs the SonarCloud analysis.
