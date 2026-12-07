@@ -41,10 +41,6 @@ private val TYPE_LABEL = mapOf(
     AssetType.OTHER to "outro",
 )
 
-/**
- * The repositories see the request's tenant (Hibernate's tenant filter). A caller for another tenant gets nothing,
- * so the section can never mix organizations.
- */
 /** Label of a risk with neither a plain-language description nor a threat (a blank fact label tells the model nothing). */
 internal const val UNNAMED_RISK = "Risco sem descrição"
 
@@ -52,6 +48,10 @@ internal const val UNNAMED_RISK = "Risco sem descrição"
 internal fun riskLabel(plainLanguage: String?, threat: String?): String =
     plainLanguage.takeUnless { it.isNullOrBlank() } ?: threat.takeUnless { it.isNullOrBlank() } ?: UNNAMED_RISK
 
+/**
+ * The repositories see the request's tenant (Hibernate's tenant filter). A caller for another tenant gets nothing,
+ * so the section can never mix organizations.
+ */
 private fun isCurrentTenant(tenants: TenantContext, caller: AssistantCaller) =
     runCatching { tenants.current() }.getOrNull() == caller.tenant
 
