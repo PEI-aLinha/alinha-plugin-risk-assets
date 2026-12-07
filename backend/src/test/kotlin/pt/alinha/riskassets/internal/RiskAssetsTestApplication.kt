@@ -70,7 +70,7 @@ import pt.alinha.riskassets.internal.web.RiskProblems
     AssetInventory::class, AssetController::class,
     InventoryExport::class, InventoryExportController::class,
     RiskService::class, RiskController::class, RiskProblems::class, RiskOwners::class,
-    RiskAssetsApiService::class,
+    RiskAssetsApiService::class, AssetAssistantContext::class, RiskAssistantContext::class,
 )
 class RiskAssetsTestApplication {
     @Bean
