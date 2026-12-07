@@ -45,6 +45,13 @@ private val TYPE_LABEL = mapOf(
  * The repositories see the request's tenant (Hibernate's tenant filter). A caller for another tenant gets nothing,
  * so the section can never mix organizations.
  */
+/** Label of a risk with neither a plain-language description nor a threat (a blank fact label tells the model nothing). */
+internal const val UNNAMED_RISK = "Risco sem descrição"
+
+/** The risk's plain-language description, else its threat, else [UNNAMED_RISK]: blank counts as missing. */
+internal fun riskLabel(plainLanguage: String?, threat: String?): String =
+    plainLanguage.takeUnless { it.isNullOrBlank() } ?: threat.takeUnless { it.isNullOrBlank() } ?: UNNAMED_RISK
+
 private fun isCurrentTenant(tenants: TenantContext, caller: AssistantCaller) =
     runCatching { tenants.current() }.getOrNull() == caller.tenant
 
@@ -105,7 +112,7 @@ class RiskAssistantContext(
             .take(ASSISTANT_MAX_ITEMS)
             .map { (risk, level) ->
                 val state = risk.treatment?.let(TREATMENT_LABEL::getValue) ?: "sem tratamento definido"
-                AssistantFact(risk.plainLanguage ?: risk.threat, "nível: ${LEVEL_LABEL.getValue(level)}; estado: $state")
+                AssistantFact(riskLabel(risk.plainLanguage, risk.threat), "nível: ${LEVEL_LABEL.getValue(level)}; estado: $state")
             }
         return AssistantContextSection(listOf(AssistantFact("Total de riscos", all.size.toString())) + byLevel + high)
     }
