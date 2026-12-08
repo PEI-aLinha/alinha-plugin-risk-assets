@@ -238,6 +238,24 @@ class RiskActionLinkIntegrationTest {
     }
 
     @Test
+    fun `an archived risk no longer counts in the public API`() {
+        val asset = UUID.fromString(mvc.createAsset(bearer("responsible", tenant)))
+        val mfa = roadmap.add(tenant, "PR.AA-01")
+        val high = register(body(actionIds = listOf(mfa), likelihood = 3, impact = 3, assetId = asset))
+        register(body(treatment = null, likelihood = 1, impact = 2, assetId = asset, threat = "Disco cheio"))
+
+        val version: Int = JsonPath.read(
+            call(HttpMethod.GET, "$RISKS/$high").andReturn().response.contentAsString, "$.version",
+        )
+        call(HttpMethod.POST, "$RISKS/$high/archive", """{"version": $version, "reason": "Servidor desativado em novembro"}""")
+            .andExpect { status { isOk() } }
+
+        assertThat(asTenant { api.risksByAction() }).isEmpty()
+        assertThat(asTenant { api.levelsByControl() }).isEmpty()
+        assertThat(asTenant { api.levelsByAsset() }).isEqualTo(mapOf(asset to RiskLevel.LOW))
+    }
+
+    @Test
     fun `before validation the public API shows no level to anyone but the consultant, asset pages included`() {
         val asset = UUID.fromString(mvc.createAsset(bearer("responsible", tenant)))
         val mfa = roadmap.add(tenant, "PR.AA-01")

@@ -9,6 +9,7 @@ import pt.alinha.riskassets.api.LinkedRisk
 import pt.alinha.riskassets.api.RiskAssetsApi
 import pt.alinha.riskassets.api.RiskLevel
 import pt.alinha.riskassets.internal.domain.RiskMatrix
+import pt.alinha.riskassets.internal.domain.RiskStatus
 import pt.alinha.riskassets.internal.domain.RiskTreatment
 import pt.alinha.riskassets.internal.persistence.RiskEntity
 import pt.alinha.riskassets.internal.persistence.RiskRepository
@@ -46,7 +47,7 @@ class RiskAssetsApiService(
 
     @Transactional(readOnly = true)
     override fun levelsByAsset(): Map<UUID, RiskLevel> =
-        if (!isReleased()) emptyMap() else risks.findAllByOrderByIdAsc()
+        if (!isReleased()) emptyMap() else risks.findAllByOrderByIdAsc().filterNot { it.isArchived }
             .mapNotNull { risk -> risk.assetId?.let { it to risk.level() } }
             .groupBy({ it.first }, { it.second })
             .mapValues { (_, levels) -> levels.max() }
@@ -56,7 +57,10 @@ class RiskAssetsApiService(
         permissions.has("risk", "read-draft") || roadmap.getIfAvailable()?.isValidated() == true
 
     /** Only a risk being mitigated counts: links exist only then, and older rows may not have been cleared. */
-    private fun mitigated() = risks.findAllByTreatmentOrderByIdAsc(RiskTreatment.MITIGATE)
+    private fun mitigated() = risks.findAllByTreatmentOrderByIdAsc(RiskTreatment.MITIGATE).filterNot { it.isArchived }
+
+    /** An archived risk is out of the register: no other plugin's page counts it (risk-assets#19). */
+    private val RiskEntity.isArchived: Boolean get() = status == RiskStatus.ARCHIVED
 
     private fun RiskEntity.level(): RiskLevel = when (matrix.levelOf(score)) {
         MatrixLevel.LOW -> RiskLevel.LOW
