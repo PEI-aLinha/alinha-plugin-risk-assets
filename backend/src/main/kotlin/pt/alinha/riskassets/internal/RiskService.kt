@@ -114,6 +114,8 @@ class RiskService(
         val entity = risks.findOneById(id) ?: throw RiskNotFoundException()
         // Then the version: a stale form is a 409 even if it also has invalid fields, since its data is outdated anyway.
         if (version != null && version != entity.version) throw StaleRiskVersionException()
+        // Out of the register: no edits and no roadmap proposals until it is reopened.
+        if (entity.status == RiskStatus.ARCHIVED) throw ArchivedRiskException()
         val missingVersion = if (version == null) {
             listOf(FieldError("version", RELOAD))
         } else {

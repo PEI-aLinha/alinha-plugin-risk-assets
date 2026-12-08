@@ -256,6 +256,43 @@ class RiskStatusIntegrationTest {
     }
 
     @Test
+    fun `an archived risk is not edited until it is reopened`() {
+        val id = registered()
+        send("post", "$RISKS/$id/archive", """{"version": 0, "reason": "Servidor desativado em novembro"}""")
+
+        send("put", "$RISKS/$id", body(version = 1, extra = """, "proposedActions": ["Desligar o servidor"]""")).andExpect {
+            status { isConflict() }
+            jsonPath("$.code") { value("INVALID_RISK_STATUS") }
+            jsonPath("$.detail") { value("Este risco está arquivado. Reabra-o antes de o alterar.") }
+        }
+        val updates = jdbc.queryForObject(
+            "select count(*) from audit.audit_event where tenant_id = ? and action <> 'risk.registered' and action <> 'risk.status-changed'",
+            Long::class.java, tenant,
+        )
+        assertThat(updates).isZero()
+
+        send("post", "$RISKS/$id/reopen", """{"version": 1}""")
+        send("put", "$RISKS/$id", body(version = 2, extra = """, "description": "Cópias no mesmo disco"""")).andExpect {
+            status { isOk() }
+        }
+    }
+
+    @Test
+    fun `treating or reopening a risk starts its review period again`() {
+        val id = registered(body(extra = """, "reviewMonths": 3"""))
+        clock.now = START.plus(Duration.ofDays(120)) // 2026-10-13: overdue
+
+        send("post", "$RISKS/$id/treated", """{"version": 0}""").andExpect {
+            jsonPath("$.nextReviewAt") { value("2027-01-13") }
+            jsonPath("$.reviewOverdue") { value(false) }
+        }
+        clock.now = START.plus(Duration.ofDays(240)) // 2027-02-10
+        send("post", "$RISKS/$id/reopen", """{"version": 1}""").andExpect {
+            jsonPath("$.nextReviewAt") { value("2027-05-10") }
+        }
+    }
+
+    @Test
     fun `a residual risk above the current one is a field error`() {
         send("post", RISKS, body(extra = """, "residualLikelihood": 3, "residualImpact": 3""")).andExpect {
             status { isUnprocessableEntity() }

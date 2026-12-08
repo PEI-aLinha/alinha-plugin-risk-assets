@@ -163,12 +163,14 @@ class RiskEntity(
 
     /**
      * Moves the risk to [next] (checked by [RiskLifecycle]) with [reason] when archiving; returns the status before.
-     * Reopening also clears the reason.
+     * Reopening also clears the reason. Treating or reopening counts as a review: [nextReviewAt] starts again from
+     * [at] with the same period, so an overdue review is cleared without changing [reviewMonths].
      */
     fun changeStatus(next: RiskStatus, at: Instant, reason: String? = null): RiskStatus {
         val before = status
         status = next
         archivedReason = reason.takeIf { next == RiskStatus.ARCHIVED }
+        if (next != RiskStatus.ARCHIVED) nextReviewAt = nextReview(reviewMonths, at)
         updatedAt = at
         return before
     }
