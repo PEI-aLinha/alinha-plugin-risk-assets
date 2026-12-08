@@ -23,6 +23,3 @@ update riskassets.risk set status = 'ACCEPTED' where treatment = 'ACCEPT';
 update riskassets.risk set status = 'IN_TREATMENT' where treatment is not null and treatment <> 'ACCEPT';
 
 alter table riskassets.risk alter column status drop default;
-
--- The register hides archived risks by default.
-create index risk_tenant_status_idx on riskassets.risk (tenant_id, status);

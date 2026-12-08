@@ -51,7 +51,10 @@ export function describe(event: Pick<AuditEvent, 'action' | 'details'>, titleOf:
     const what = parts.length ? parts.join('; ') : 'alterou o risco'
     const before = level(event.details.levelBefore)
     const after = level(event.details.level)
-    return before && after ? `${what}; o nível passou de ${before} para ${after}` : what
+    const withLevel = before && after ? `${what}; o nível passou de ${before} para ${after}` : what
+    // A new treatment can move the status; the entry then carries `from`/`to` like a status change.
+    const to = statusOf(event.details.to)
+    return to ? `${withLevel}; o estado passou para ${to.toLowerCase()}` : withLevel
   }
   if (event.action === 'risk.status-changed') {
     const to = statusOf(event.details.to)

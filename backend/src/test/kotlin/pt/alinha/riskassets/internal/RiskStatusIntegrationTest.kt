@@ -6,6 +6,9 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Import
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
@@ -16,8 +19,9 @@ import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.util.UUID
 
 private const val RISKS = "/api/risk-assets/risks"
@@ -25,8 +29,18 @@ private const val RISKS = "/api/risk-assets/risks"
 /** Status, review date, residual risk and description (risk-assets#19). */
 @SpringBootTest(classes = [RiskAssetsTestApplication::class])
 @AutoConfigureMockMvc
+@Import(RiskStatusIntegrationTest.Clocks::class)
 class RiskStatusIntegrationTest {
+    /** The service's clock, moved by the tests: "today" never depends on when the suite runs. */
+    @TestConfiguration
+    class Clocks {
+        @Bean
+        fun clock() = MovableClock(START)
+    }
+
     companion object {
+        private val START: Instant = Instant.parse("2026-06-15T10:00:00Z")
+
         @DynamicPropertySource
         @JvmStatic
         fun properties(registry: DynamicPropertyRegistry) = RiskAssetsDatabase.register(registry)
@@ -34,12 +48,14 @@ class RiskStatusIntegrationTest {
 
     @Autowired private lateinit var mvc: MockMvc
     @Autowired private lateinit var jdbc: JdbcTemplate
+    @Autowired private lateinit var clock: MovableClock
 
     private lateinit var tenant: UUID
 
     @BeforeEach
     fun newOrganization() {
         tenant = UUID.randomUUID()
+        clock.now = START
     }
 
     private fun token(role: String, tenant: UUID) = "Bearer $role.${UUID.randomUUID()}.$tenant"
@@ -115,6 +131,49 @@ class RiskStatusIntegrationTest {
     }
 
     @Test
+    fun `a new treatment on a treated risk audits the status move`() {
+        val id = registered(body(treatment = "avoid"))
+        send("post", "$RISKS/$id/treated", """{"version": 0}""").andExpect { jsonPath("$.status") { value("treated") } }
+
+        send("put", "$RISKS/$id", body(treatment = "accept", version = 1)).andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("accepted") }
+        }
+
+        val details = jdbc.queryForObject(
+            "select details::text from audit.audit_event where tenant_id = ? and action = 'risk.updated'", String::class.java, tenant,
+        )
+        assertThat(details).contains("treatment", "\"from\": \"treated\"", "\"to\": \"accepted\"")
+    }
+
+    @Test
+    fun `an edit that keeps the status does not audit a status move`() {
+        val id = registered(body(treatment = "avoid"))
+
+        send("put", "$RISKS/$id", body(treatment = "avoid", version = 0, extra = """, "description": "Cópias no mesmo disco"""")).andExpect { jsonPath("$.status") { value("in_treatment") } }
+
+        val details = jdbc.queryForObject(
+            "select details::text from audit.audit_event where tenant_id = ? and action = 'risk.updated'", String::class.java, tenant,
+        )
+        assertThat(details).doesNotContain("\"from\"", "\"to\"")
+    }
+
+    @Test
+    fun `a reason is refused on treated and reopen`() {
+        val id = registered()
+
+        send("post", "$RISKS/$id/treated", """{"version": 0, "reason": "Servidor desativado"}""").andExpect {
+            status { isUnprocessableEntity() }
+            jsonPath("$.errors[0].field") { value("reason") }
+        }
+        send("post", "$RISKS/$id/reopen", """{"version": 0, "reason": "Servidor desativado"}""").andExpect {
+            status { isUnprocessableEntity() }
+            jsonPath("$.errors[0].field") { value("reason") }
+        }
+        assertThat(statusChanges()).isEmpty()
+    }
+
+    @Test
     fun `an invalid transition, a stale version and a short reason are refused`() {
         val id = registered(body(treatment = null))
 
@@ -158,7 +217,7 @@ class RiskStatusIntegrationTest {
 
     @Test
     fun `the review date, the residual level and the description are saved and audited by name`() {
-        val today = LocalDate.now(ZoneId.of("Europe/Lisbon"))
+        val today = LocalDate.of(2026, 6, 15)
         val id = registered(
             body(extra = """, "description": "Cópias no mesmo disco", "reviewMonths": 6, "residualLikelihood": 1, "residualImpact": 2"""),
         )
@@ -187,8 +246,10 @@ class RiskStatusIntegrationTest {
     @Test
     fun `a past review date is overdue until the risk is archived`() {
         val id = registered(body(extra = """, "reviewMonths": 3"""))
-        jdbc.update("update riskassets.risk set next_review_at = date '2020-01-01' where id = ?::uuid", id)
 
+        clock.now = START.plus(Duration.ofDays(92)) // 2026-09-15: the review date itself is not overdue yet
+        list().andExpect { jsonPath("$.items[0].reviewOverdue") { value(false) } }
+        clock.now = START.plus(Duration.ofDays(93))
         list().andExpect { jsonPath("$.items[0].reviewOverdue") { value(true) } }
         send("post", "$RISKS/$id/archive", """{"version": 0, "reason": "Servidor desativado em novembro"}""")
             .andExpect { jsonPath("$.reviewOverdue") { value(false) } }

@@ -72,8 +72,8 @@ export function RiskEditDrawer({ risk, matrix, onClose }: { risk: Risk; matrix: 
         {server.general && <p role="alert" className="text-[0.8125rem] font-semibold text-danger">{server.general}</p>}
       </form>
       <div className="mt-[18px]">
-        {/* Saving the status closes the drawer: the page reopens it with the new version if asked. */}
-        <RiskStatusActions risk={risk} onDone={() => onClose()} />
+        {/* Saving the status closes the drawer, through the dirty guard so unsaved edits are not lost unasked. */}
+        <RiskStatusActions risk={risk} onDone={close} />
       </div>
     </div>
   )

@@ -103,4 +103,17 @@ describe('RiskEditDrawer', () => {
     expect(within(dialog).getByRole('radio', { name: /Valor 5/ })).toBeChecked()
     expect(within(dialog).getByRole('combobox', { name: /Responsável pelo risco/ })).toHaveTextContent('Pessoa que já não está na organização')
   })
+
+  it('asks before discarding unsaved edits when the status changes', async () => {
+    const api = fakeApi({
+      ...routes({}),
+      'POST /risk-assets/risks/r1/treated': { ...RISKS[0], status: 'treated', version: 4 },
+    })
+    const dialog = await open(api)
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Ameaça' }), { target: { value: 'Outra ameaça' } })
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Marcar como tratado' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Descartar as alterações?' })).toBeInTheDocument()
+  })
 })

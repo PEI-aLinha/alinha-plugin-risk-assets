@@ -56,6 +56,8 @@ describe('RiskHistory', () => {
     expect(describeEvent(event('risk.status-changed', {}))).toBe('mudou o estado do risco')
     expect(describeEvent(event('risk.updated', { changed: ['description', 'reviewMonths', 'residual'] })))
       .toBe('alterou a descrição, a próxima revisão e o risco residual')
+    expect(describeEvent(event('risk.updated', { changed: ['treatment'], from: 'treated', to: 'accepted' })))
+      .toBe('alterou o tratamento; o estado passou para aceite')
   })
 
   it('names the linked roadmap actions when the roadmap has them, and counts them otherwise', () => {

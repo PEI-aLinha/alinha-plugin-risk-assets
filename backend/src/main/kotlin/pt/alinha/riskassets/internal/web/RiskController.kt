@@ -11,11 +11,13 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import pt.alinha.core.access.RequiresPermission
+import pt.alinha.riskassets.internal.InvalidRiskException
 import pt.alinha.riskassets.internal.RiskOwnerView
 import pt.alinha.riskassets.internal.RiskOwners
 import pt.alinha.riskassets.internal.RiskPageView
 import pt.alinha.riskassets.internal.RiskService
 import pt.alinha.riskassets.internal.RiskView
+import pt.alinha.riskassets.internal.domain.FieldError
 import pt.alinha.riskassets.internal.domain.RiskInput
 import java.util.UUID
 
@@ -45,8 +47,21 @@ data class RiskUpdate(
     )
 }
 
-/** Body of the status changes: the version that was read, and the reason when archiving. */
-data class RiskStatusChange(val version: Long? = null, val reason: String? = null)
+/**
+ * Body of `/treated` and `/reopen` (`RiskStatusChange`): the version that was read. A `reason` belongs to `/archive`
+ * only, so one sent here is a field error rather than silently dropped.
+ */
+data class RiskStatusChange(val version: Long? = null, val reason: String? = null) {
+    fun checkedVersion(): Long? {
+        if (reason != null) throw InvalidRiskException(listOf(FieldError("reason", REASON_ONLY_ON_ARCHIVE)))
+        return version
+    }
+}
+
+private const val REASON_ONLY_ON_ARCHIVE = "O motivo só se indica ao arquivar o risco."
+
+/** Body of `/archive` (`RiskArchive`): the version that was read and why the risk no longer exists. */
+data class RiskArchive(val version: Long? = null, val reason: String? = null)
 
 @RestController
 @RequestMapping("/api/risk-assets")
@@ -93,17 +108,17 @@ class RiskController(private val risks: RiskService, private val owners: RiskOwn
     @RequiresPermission("risk", "edit")
     @PostMapping("/risks/{riskId}/treated")
     fun markTreated(@PathVariable riskId: UUID, @RequestBody body: RiskStatusChange): RiskView =
-        risks.markTreated(riskId, body.version)
+        risks.markTreated(riskId, body.checkedVersion())
 
     @RequiresPermission("risk", "edit")
     @PostMapping("/risks/{riskId}/archive")
-    fun archive(@PathVariable riskId: UUID, @RequestBody body: RiskStatusChange): RiskView =
+    fun archive(@PathVariable riskId: UUID, @RequestBody body: RiskArchive): RiskView =
         risks.archive(riskId, body.version, body.reason)
 
     @RequiresPermission("risk", "edit")
     @PostMapping("/risks/{riskId}/reopen")
     fun reopen(@PathVariable riskId: UUID, @RequestBody body: RiskStatusChange): RiskView =
-        risks.reopen(riskId, body.version)
+        risks.reopen(riskId, body.checkedVersion())
 }
 
 internal const val MAX_PAGE_SIZE = 100

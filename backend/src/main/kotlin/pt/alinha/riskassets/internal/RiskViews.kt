@@ -4,7 +4,6 @@ import pt.alinha.riskassets.internal.domain.RiskBand
 import pt.alinha.riskassets.internal.domain.RiskMatrix
 import pt.alinha.riskassets.internal.domain.ScaleStep
 import pt.alinha.riskassets.internal.persistence.RiskEntity
-import pt.alinha.riskassets.internal.domain.REVIEW_ZONE
 import pt.alinha.riskassets.internal.domain.RiskStatus
 import java.time.Instant
 import java.time.LocalDate
@@ -46,8 +45,8 @@ data class RiskBandView(val level: String, val minScore: Int, val maxScore: Int)
 
 data class RiskMatrixView(val likelihood: List<ScaleStep>, val impact: List<ScaleStep>, val bands: List<RiskBandView>)
 
-/** [today] is a parameter so tests can pin it; the review is overdue once its date has passed, unless archived. */
-internal fun RiskEntity.toView(matrix: RiskMatrix, today: LocalDate = LocalDate.now(REVIEW_ZONE)): RiskView {
+/** [today] comes from the service's clock; the review is overdue once its date has passed, unless archived. */
+internal fun RiskEntity.toView(matrix: RiskMatrix, today: LocalDate): RiskView {
     val residualScore = residualLikelihood?.let { l -> residualImpact?.let { l * it } }
     return RiskView(
         id = id,

@@ -14,6 +14,7 @@ import pt.alinha.core.tenant.CorrelationContext
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.riskassets.events.RiskRegistered
 import pt.alinha.riskassets.internal.domain.FieldError
+import pt.alinha.riskassets.internal.domain.REVIEW_ZONE
 import pt.alinha.riskassets.internal.domain.RiskData
 import pt.alinha.riskassets.internal.domain.RiskInput
 import pt.alinha.riskassets.internal.domain.RiskLifecycle
@@ -25,7 +26,8 @@ import pt.alinha.riskassets.internal.persistence.AssetRepository
 import pt.alinha.riskassets.internal.persistence.RiskActionLink
 import pt.alinha.riskassets.internal.persistence.RiskEntity
 import pt.alinha.riskassets.internal.persistence.RiskRepository
-import java.time.Instant
+import java.time.Clock
+import java.time.LocalDate
 import java.util.UUID
 
 internal const val RISK_ENTITY_TYPE = "risk"
@@ -48,21 +50,25 @@ class RiskService(
     /** The assessment plugin's roadmap, through the core; absent when no plugin implements it (then nothing links). */
     private val roadmap: ObjectProvider<RoadmapActions>,
     private val permissions: Permissions,
+    /** For the dates the risk keeps and the overdue review; tests replace it. */
+    private val clock: Clock = Clock.system(REVIEW_ZONE),
 ) {
     fun matrix(): RiskMatrixView = matrix.toView()
+
+    private fun today(): LocalDate = LocalDate.now(clock.withZone(REVIEW_ZONE))
 
     @Transactional(readOnly = true)
     fun list(page: Int, pageSize: Int, includeArchived: Boolean = false): RiskPageView {
         requireReleased()
         val request = PageRequest.of(page, pageSize, REGISTER_ORDER)
         val result = if (includeArchived) risks.findAllBy(request) else risks.findAllByStatusNot(RiskStatus.ARCHIVED, request)
-        return RiskPageView(result.content.map { it.toView(matrix) }, page, pageSize, result.totalElements)
+        return RiskPageView(result.content.map { it.toView(matrix, today()) }, page, pageSize, result.totalElements)
     }
 
     @Transactional(readOnly = true)
     fun get(id: UUID): RiskView {
         requireReleased()
-        return (risks.findOneById(id) ?: throw RiskNotFoundException()).toView(matrix)
+        return (risks.findOneById(id) ?: throw RiskNotFoundException()).toView(matrix, today())
     }
 
     /**
@@ -83,7 +89,7 @@ class RiskService(
     fun register(input: RiskInput, extraErrors: List<FieldError> = emptyList()): RiskView {
         val risk = validated(input, extraErrors)
         val links = resolveLinks(risk.actionIds, stored = emptySet()) + proposeActions(risk)
-        val now = Instant.now()
+        val now = clock.instant()
         val entity = risks.saveAndFlush(RiskEntity(UUID.randomUUID(), now, risk).apply { linkActions(links) })
         val level = matrix.levelOf(entity.score)
         audit.record(
@@ -95,7 +101,7 @@ class RiskService(
             ),
         )
         events.publishEvent(RiskRegistered(tenants.current(), correlation.current(), entity.id, now))
-        return entity.toView(matrix)
+        return entity.toView(matrix, today())
     }
 
     /**
@@ -118,8 +124,9 @@ class RiskService(
         val links = resolveLinks(risk.actionIds, stored = entity.actions) + proposeActions(risk)
         val levelBefore = matrix.levelOf(entity.score)
         val actionsBefore = entity.actionIds
-        val changed = entity.update(risk, Instant.now(), links)
-        if (changed.isEmpty()) return entity.toView(matrix)
+        val statusBefore = entity.status
+        val changed = entity.update(risk, clock.instant(), links)
+        if (changed.isEmpty()) return entity.toView(matrix, today())
         val saved = risks.saveAndFlush(entity)
         val levelAfter = matrix.levelOf(saved.score)
         val details = buildMap {
@@ -132,9 +139,14 @@ class RiskService(
                 put("actionsAdded", (saved.actionIds - actionsBefore).map(UUID::toString).sorted())
                 put("actionsRemoved", (actionsBefore - saved.actionIds).map(UUID::toString).sorted())
             }
+            // A new treatment can move the status (RiskLifecycle.onSave): the entry says so, as a status change does.
+            if (saved.status != statusBefore) {
+                put("from", statusBefore.name.lowercase())
+                put("to", saved.status.name.lowercase())
+            }
         }
         audit.record("risk.updated", RISK_ENTITY_TYPE, saved.id.toString(), details)
-        return saved.toView(matrix)
+        return saved.toView(matrix, today())
     }
 
     /** Marks the risk as treated (its actions are done). Needs a treatment; 409 if closed already. */
@@ -164,13 +176,13 @@ class RiskService(
         if (version == null) throw InvalidRiskException(listOf(FieldError("version", RELOAD)))
         if (version != entity.version) throw StaleRiskVersionException()
         val (to, reason) = next(entity)
-        val from = entity.changeStatus(to, Instant.now(), reason)
+        val from = entity.changeStatus(to, clock.instant(), reason)
         val saved = risks.saveAndFlush(entity)
         audit.record(
             "risk.status-changed", RISK_ENTITY_TYPE, saved.id.toString(),
             mapOf("from" to from.name.lowercase(), "to" to to.name.lowercase()),
         )
-        return saved.toView(matrix)
+        return saved.toView(matrix, today())
     }
 
     /**
