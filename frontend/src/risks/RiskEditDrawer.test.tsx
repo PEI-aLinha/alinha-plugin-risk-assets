@@ -52,6 +52,7 @@ describe('RiskEditDrawer', () => {
       likelihood: 2, impact: 3, treatment: 'accept', ownerId: RUI, version: 3,
       acceptanceJustification: 'O custo de tratar é maior do que o impacto.',
       plainLanguage: 'Um vírus pode parar a produção durante dias.', actionIds: [], proposedActions: [],
+      description: null, reviewMonths: 6, residualLikelihood: 1, residualImpact: 2,
     }))
     expect(await screen.findByText('Risco atualizado')).toBeInTheDocument()
   })

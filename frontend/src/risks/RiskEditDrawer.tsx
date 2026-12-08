@@ -4,6 +4,7 @@ import { errorMessage } from '@alinha/plugin-sdk'
 import { Button, DiscardDialog, Drawer, Note, RiskBadge, Tabs, useToast } from '@alinha/ui'
 import { useCanReadHistory } from '../history/EntityHistory'
 import { RiskHistory } from './RiskHistory'
+import { RiskStatusActions } from './RiskStatusActions'
 import { AssessFields, IdentifyFields, TreatFields } from './RiskFields'
 import { formOf, toInput, validate } from './riskForm'
 import { useAllAssets, useRiskOwners, useUpdateRisk } from './queries'
@@ -55,7 +56,7 @@ export function RiskEditDrawer({ risk, matrix, onClose }: { risk: Risk; matrix: 
       <form id={formId} noValidate onSubmit={save} className="flex flex-col gap-[18px]">
         <Section title="Identificar"><IdentifyFields form={form} errors={errors} onChange={state.change} assets={assets} /></Section>
         <Section title="Avaliar"><AssessFields form={form} errors={errors} onChange={state.change} matrix={matrix} /></Section>
-        <Section title="Tratar"><TreatFields form={form} errors={errors} onChange={state.change} owners={owners}
+        <Section title="Tratar"><TreatFields form={form} errors={errors} onChange={state.change} owners={owners} matrix={matrix}
               assetType={assets.data?.find((a) => a.id === form.assetId)?.type} /></Section>
         {server.conflict && (
           <Note>
@@ -70,6 +71,10 @@ export function RiskEditDrawer({ risk, matrix, onClose }: { risk: Risk; matrix: 
         )}
         {server.general && <p role="alert" className="text-[0.8125rem] font-semibold text-danger">{server.general}</p>}
       </form>
+      <div className="mt-[18px]">
+        {/* Saving the status closes the drawer: the page reopens it with the new version if asked. */}
+        <RiskStatusActions risk={risk} onDone={() => onClose()} />
+      </div>
     </div>
   )
 

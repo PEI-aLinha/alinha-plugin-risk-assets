@@ -89,7 +89,7 @@ describe('RisksPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Probabilidade Média, impacto Alto: nível Alto, 1 risco' }))
 
     expect(rows()).toHaveLength(1)
-    expect(screen.getByText('A mostrar 1 de 3 riscos (filtro da matriz).')).toBeInTheDocument()
+    expect(screen.getByText('A mostrar 1 de 3 riscos (filtro).')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Mostrar todos' }))
     expect(rows()).toHaveLength(3)
   })
@@ -346,5 +346,42 @@ describe('RisksPage', () => {
     const table = await screen.findByRole('table', { name: /Riscos registados/ })
     await waitFor(() => expect(rows()[0]).toHaveTextContent('Utilizador'))
     expect(table).not.toHaveTextContent(OWNERS[0].id)
+  })
+
+  it('shows the status, an overdue review, and filters by status', async () => {
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes()) } })
+    await screen.findByRole('heading', { name: /Riscos registados · 3/ })
+    const [first, , third] = rows()
+    expect(within(first).getByText('Em tratamento')).toBeInTheDocument()
+    expect(within(first).getByText('Rever a 16/04/2027')).toBeInTheDocument()
+    expect(within(third).getByText('Revisão atrasada')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Aceite' }))
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toHaveTextContent('Phishing aos colaboradores')
+  })
+
+  it('reads the archived risks only when asked, and leaves them out of the heat map', async () => {
+    const archived = risk({ id: 'r9', threat: 'Servidor abatido', status: 'archived', archivedReason: 'Desativado em novembro' })
+    const api = fakeApi(routes({ '/risk-assets/risks?includeArchived=true&page=0&pageSize=100': page([...RISKS, archived]) }))
+    renderWithHost(<RisksPage />, { host: { api } })
+    await screen.findByRole('heading', { name: /Riscos registados · 3/ })
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Mostrar riscos arquivados' }))
+    expect(await screen.findByRole('heading', { name: /Riscos registados · 4/ })).toBeInTheDocument()
+    expect(rows().some((r) => r.textContent?.includes('Servidor abatido'))).toBe(true)
+    fireEvent.click(screen.getByRole('radio', { name: 'Arquivado' }))
+    expect(rows()).toHaveLength(1)
+  })
+
+  it('places the risks after the actions on the heat map', async () => {
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes()) } })
+    await screen.findByRole('heading', { name: /Riscos registados · 3/ })
+    const levels = screen.getByRole('list', { name: 'Riscos por nível' })
+    expect(within(levels).getAllByRole('listitem')[0]).toHaveTextContent('1')
+    fireEvent.click(screen.getByRole('radio', { name: 'Depois das ações' }))
+    // r1 (high) is expected to be low after its actions: no high risk is left.
+    expect(within(levels).getAllByRole('listitem')[0]).toHaveTextContent('0')
+    expect(screen.getByText(/Mostra o risco residual previsto/)).toBeInTheDocument()
   })
 })

@@ -1,10 +1,10 @@
 import { errorMessage } from '@alinha/plugin-sdk'
-import { Field, RadioGroup, RiskBadge, Select, TextArea, TextInput, levelForScore, type RadioOption, type SelectOption } from '@alinha/ui'
+import { Checkbox, Field, RadioGroup, RiskBadge, Select, TextArea, TextInput, levelForScore, type RadioOption, type SelectOption } from '@alinha/ui'
 import { WithHelp } from './HelpToggle'
 import { RoadmapActionPicker } from './RoadmapActionPicker'
 import type { RiskErrors, RiskForm } from './riskForm'
-import { ACCEPTANCE_JUSTIFICATION_MAX, PLAIN_LANGUAGE_MAX, THREAT_MAX, VULNERABILITY_MAX } from './riskForm'
-import { ASSET_REMOVED, ASSET_TYPE_LABEL, TREATMENTS, type Asset, type AssetType, type RiskMatrixConfig, type RiskOwner, type RiskTreatment } from './types'
+import { ACCEPTANCE_JUSTIFICATION_MAX, DESCRIPTION_MAX, PLAIN_LANGUAGE_MAX, THREAT_MAX, VULNERABILITY_MAX } from './riskForm'
+import { ASSET_REMOVED, ASSET_TYPE_LABEL, REVIEW_OPTIONS, TREATMENTS, type Asset, type AssetType, type RiskMatrixConfig, type RiskOwner, type RiskTreatment } from './types'
 
 const LEVEL_WORD = { low: 'Baixo', medium: 'Médio', high: 'Alto' } as const
 
@@ -54,6 +54,12 @@ export function IdentifyFields({ form, errors, onChange, assets }: FieldsProps &
             value={form.vulnerability} onChange={(e) => onChange({ vulnerability: e.target.value })} />
         )}
       </Field>
+      <Field label="Descrição" optional hint="O que pode acontecer e porquê. Para a equipa técnica." error={errors.description}>
+        {(p) => (
+          <TextArea id={p.id} aria-describedby={p.describedBy} invalid={p.invalid} maxLength={DESCRIPTION_MAX}
+            value={form.description} onChange={(e) => onChange({ description: e.target.value })} />
+        )}
+      </Field>
       <Field label="O que isto significa para a empresa" optional hint="Uma frase simples que o responsável vê."
         error={errors.plainLanguage}>
         {(p) => (
@@ -95,7 +101,11 @@ export function AssessFields({ form, errors, onChange, matrix }: FieldsProps & {
  * What the server will calculate, before saving: the same bands the server sent (`GET /risk-matrix`). Once saved,
  * the page shows the level the server returns, never this.
  */
-export function LevelPreview({ form, matrix }: { form: RiskForm; matrix: RiskMatrixConfig }) {
+export function LevelPreview({ form, matrix, title = 'Nível de risco · calculado pelo sistema' }: {
+  form: Pick<RiskForm, 'likelihood' | 'impact'>
+  matrix: RiskMatrixConfig
+  title?: string
+}) {
   const { likelihood, impact } = form
   const known = likelihood !== null && impact !== null
   const level = known ? levelForScore(likelihood * impact, matrix.bands) : null
@@ -103,7 +113,7 @@ export function LevelPreview({ form, matrix }: { form: RiskForm; matrix: RiskMat
   return (
     <div className="flex items-center justify-between gap-4 rounded-[12px] border border-line-soft bg-paper-soft px-4 py-3.5" aria-live="polite">
       <div className="min-w-0">
-        <p className="text-[0.8125rem] font-semibold text-ink-soft">Nível de risco · calculado pelo sistema</p>
+        <p className="text-[0.8125rem] font-semibold text-ink-soft">{title}</p>
         <p className="mt-1 text-[0.9375rem] font-bold text-ink">
           {known
             ? `${label(matrix.likelihood, likelihood)} × ${label(matrix.impact, impact)} = ${level ? LEVEL_WORD[level] : 'sem nível'}`
@@ -118,8 +128,9 @@ export function LevelPreview({ form, matrix }: { form: RiskForm; matrix: RiskMat
   )
 }
 
-export function TreatFields({ form, errors, onChange, owners, assetType }: FieldsProps & {
+export function TreatFields({ form, errors, onChange, owners, assetType, matrix }: FieldsProps & {
   owners: { data?: RiskOwner[]; isPending: boolean; error: unknown }
+  matrix: RiskMatrixConfig
   /** Type of the asset at risk, to suggest roadmap actions; none for a risk to the whole organization. */
   assetType?: AssetType | null
 }) {
@@ -155,6 +166,15 @@ export function TreatFields({ form, errors, onChange, owners, assetType }: Field
           proposed={form.proposedActions} onProposedChange={(proposedActions) => onChange({ proposedActions })}
           assetType={assetType} error={errors.actionIds ?? errors.proposedActions} />
       )}
+      <ResidualFields form={form} errors={errors} onChange={onChange} matrix={matrix} />
+      <Field label="Próxima revisão" optional hint="Quando voltar a olhar para este risco." error={errors.reviewMonths}>
+        {(p) => (
+          <Select id={p.id} describedBy={p.describedBy} invalid={p.invalid}
+            options={[{ value: NONE, label: 'Sem data de revisão' }, ...REVIEW_OPTIONS.map((o) => ({ value: String(o.value), label: o.label }))]}
+            value={form.reviewMonths === null ? NONE : String(form.reviewMonths)}
+            onChange={(v) => onChange({ reviewMonths: v === NONE ? null : (Number(v) as RiskForm['reviewMonths']) })} />
+        )}
+      </Field>
       <Field label="Responsável pelo risco" optional hint={hint} error={errors.ownerId}>
         {(p) => (
           <Select id={p.id} describedBy={p.describedBy} invalid={p.invalid} options={options} disabled={owners.isPending && !owners.error}
@@ -162,5 +182,29 @@ export function TreatFields({ form, errors, onChange, owners, assetType }: Field
         )}
       </Field>
     </>
+  )
+}
+
+/** The residual risk (optional): likelihood and impact expected after the treatment, with the level it gives. */
+function ResidualFields({ form, errors, onChange, matrix }: FieldsProps & { matrix: RiskMatrixConfig }) {
+  const preview = { ...form, likelihood: form.residualLikelihood, impact: form.residualImpact }
+  return (
+    <div className="flex flex-col gap-3">
+      <Checkbox label="Indicar o risco residual previsto" hint="O risco que fica depois do tratamento. Opcional."
+        checked={form.hasResidual} onChange={(e) => onChange({ hasResidual: e.target.checked })} />
+      {form.hasResidual && (
+        <div className="flex flex-col gap-3 rounded-[12px] border border-line-soft p-4">
+          <RadioGroup name="residualLikelihood" legend="Probabilidade depois do tratamento" columns={matrix.likelihood.length <= 3 ? 3 : 1}
+            options={scaleOptions(matrix.likelihood, form.residualLikelihood)}
+            value={form.residualLikelihood === null ? null : String(form.residualLikelihood)}
+            onChange={(v) => onChange({ residualLikelihood: Number(v) })} error={errors.residualLikelihood} />
+          <RadioGroup name="residualImpact" legend="Impacto depois do tratamento" columns={matrix.impact.length <= 3 ? 3 : 1}
+            options={scaleOptions(matrix.impact, form.residualImpact)}
+            value={form.residualImpact === null ? null : String(form.residualImpact)}
+            onChange={(v) => onChange({ residualImpact: Number(v) })} />
+          <LevelPreview form={preview} matrix={matrix} title="Risco residual · calculado pelo sistema" />
+        </div>
+      )}
+    </div>
   )
 }

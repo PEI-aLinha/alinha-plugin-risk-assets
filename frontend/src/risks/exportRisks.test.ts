@@ -14,9 +14,10 @@ describe('exportRisks', () => {
   it('writes the register in the list order, with the server\'s level and plain labels', () => {
     const [header, first, , third] = risksCsv(RISKS, MATRIX, names, false).split('\r\n')
     expect(header).toBe('"Risco";"O que isto significa para a empresa";"Ativo";"Fragilidade";"Probabilidade";"Impacto";"Nível";'
-      + '"Tratamento";"Ações ligadas";"Justificação da aceitação";"Responsável pelo risco"')
+      + '"Tratamento";"Ações ligadas";"Justificação da aceitação";"Responsável pelo risco";"Estado";"Próxima revisão";"Nível residual"')
     expect(first).toBe('"Ransomware no servidor de produção";"Um vírus pode parar a produção durante dias.";"Servidor";'
-      + '"Cópias de segurança no mesmo servidor";"Média";"Alto";"alto";"Mitigar";"2 ações";"";"Rui Santos"')
+      + '"Cópias de segurança no mesmo servidor";"Média";"Alto";"alto";"Mitigar";"2 ações";"";"Rui Santos";'
+      + '"Em tratamento";"16/04/2027";"baixo"')
     expect(third).toContain('"Aceitar";"";"Formação anual já cobre o essencial.";""')
   })
 

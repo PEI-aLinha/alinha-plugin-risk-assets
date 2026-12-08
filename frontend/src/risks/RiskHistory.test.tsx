@@ -51,6 +51,13 @@ describe('RiskHistory', () => {
     expect(describeEvent(event('risk.updated', {}))).toBe('alterou o risco')
   })
 
+  it('describes status changes and the new fields', () => {
+    expect(describeEvent(event('risk.status-changed', { from: 'in_treatment', to: 'treated' }))).toBe('mudou o estado para tratado')
+    expect(describeEvent(event('risk.status-changed', {}))).toBe('mudou o estado do risco')
+    expect(describeEvent(event('risk.updated', { changed: ['description', 'reviewMonths', 'residual'] })))
+      .toBe('alterou a descrição, a próxima revisão e o risco residual')
+  })
+
   it('names the linked roadmap actions when the roadmap has them, and counts them otherwise', () => {
     const titleOf = (id: string) => ({ a: 'MFA', b: 'Cópias' } as Record<string, string>)[id]
     expect(describeEvent(event('risk.registered', { level: 'high', actionIds: ['a', 'b'] }), titleOf))

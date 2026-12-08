@@ -14,12 +14,19 @@ import jakarta.persistence.Version
 import org.hibernate.annotations.BatchSize
 import pt.alinha.core.tenant.TenantOwnedEntity
 import pt.alinha.riskassets.internal.domain.RiskData
+import pt.alinha.riskassets.internal.domain.REVIEW_ZONE
+import pt.alinha.riskassets.internal.domain.RiskLifecycle
+import pt.alinha.riskassets.internal.domain.RiskStatus
 import pt.alinha.riskassets.internal.domain.RiskTreatment
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 /** Risks whose linked actions are loaded in one select when a page of risks is read (no select per risk). */
 private const val LINKS_BATCH = 50
+
+private fun nextReview(months: Int?, at: Instant): LocalDate? =
+    months?.let { LocalDate.ofInstant(at, REVIEW_ZONE).plusMonths(it.toLong()) }
 
 @Entity
 @Table(schema = "riskassets", name = "risk")
@@ -63,6 +70,28 @@ class RiskEntity(
     @Column(name = "updated_at", nullable = false)
     var updatedAt: Instant = createdAt
         protected set
+    var description: String? = risk.description
+        protected set
+    @Column(name = "review_months")
+    var reviewMonths: Int? = risk.reviewMonths
+        protected set
+    /** Set from [reviewMonths] when it is chosen or changed; null without it. */
+    @Column(name = "next_review_at")
+    var nextReviewAt: LocalDate? = nextReview(risk.reviewMonths, createdAt)
+        protected set
+    @Column(name = "residual_likelihood")
+    var residualLikelihood: Int? = risk.residualLikelihood
+        protected set
+    @Column(name = "residual_impact")
+    var residualImpact: Int? = risk.residualImpact
+        protected set
+    @Enumerated(EnumType.STRING)
+    var status: RiskStatus = RiskLifecycle.fromTreatment(risk.treatment)
+        protected set
+    /** Why the risk was archived; set only while [status] is [RiskStatus.ARCHIVED]. */
+    @Column(name = "archived_reason")
+    var archivedReason: String? = null
+        protected set
 
     /** Roadmap actions linked to the mitigation. Rows go with the risk, so the tenant filter of the risk covers them. */
     @ElementCollection(fetch = FetchType.EAGER)
@@ -82,7 +111,8 @@ class RiskEntity(
 
     fun toData() = RiskData(
         assetId, threat, vulnerability, likelihood, impact, treatment, ownerId, acceptanceJustification, plainLanguage,
-        actionIds,
+        actionIds, description = description, reviewMonths = reviewMonths, residualLikelihood = residualLikelihood,
+        residualImpact = residualImpact,
     )
 
     /**
@@ -103,6 +133,11 @@ class RiskEntity(
             "acceptanceJustification".takeIf { before.acceptanceJustification != risk.acceptanceJustification },
             "plainLanguage".takeIf { before.plainLanguage != risk.plainLanguage },
             "actions".takeIf { before.actionIds != linkedIds },
+            "description".takeIf { before.description != risk.description },
+            "reviewMonths".takeIf { before.reviewMonths != risk.reviewMonths },
+            "residual".takeIf {
+                before.residualLikelihood != risk.residualLikelihood || before.residualImpact != risk.residualImpact
+            },
         )
         if (changed.isEmpty()) return changed
         assetId = risk.assetId
@@ -115,9 +150,27 @@ class RiskEntity(
         ownerId = risk.ownerId
         acceptanceJustification = risk.acceptanceJustification
         plainLanguage = risk.plainLanguage
+        description = risk.description
+        if (before.reviewMonths != risk.reviewMonths) nextReviewAt = nextReview(risk.reviewMonths, at)
+        reviewMonths = risk.reviewMonths
+        residualLikelihood = risk.residualLikelihood
+        residualImpact = risk.residualImpact
+        status = RiskLifecycle.onSave(status, before.treatment, risk.treatment)
         if (before.actionIds != linkedIds) linkActions(links)
         updatedAt = at
         return changed
+    }
+
+    /**
+     * Moves the risk to [next] (checked by [RiskLifecycle]) with [reason] when archiving; returns the status before.
+     * Reopening also clears the reason.
+     */
+    fun changeStatus(next: RiskStatus, at: Instant, reason: String? = null): RiskStatus {
+        val before = status
+        status = next
+        archivedReason = reason.takeIf { next == RiskStatus.ARCHIVED }
+        updatedAt = at
+        return before
     }
 
     /** Replaces the linked actions; [links] must be the resolved [RiskData.actionIds] plus new proposals. */

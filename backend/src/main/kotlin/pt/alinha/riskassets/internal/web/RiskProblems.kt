@@ -13,6 +13,7 @@ import pt.alinha.riskassets.internal.InvalidRiskException
 import pt.alinha.riskassets.internal.RegisterNotReleasedException
 import pt.alinha.riskassets.internal.RiskNotFoundException
 import pt.alinha.riskassets.internal.StaleRiskVersionException
+import pt.alinha.riskassets.internal.domain.InvalidRiskTransitionException
 
 /**
  * RFC 9457 Problem Details with `code` and `errors` (ADR 0003). `detail` is shown to the user, in Portuguese.
@@ -62,6 +63,12 @@ class RiskProblems {
     fun stale() = problem(
         HttpStatus.CONFLICT, "VERSION_CONFLICT",
         "O risco foi alterado entretanto. Recarregue a página e volte a fazer as alterações.",
+    )
+
+    @ExceptionHandler
+    fun invalidTransition(e: InvalidRiskTransitionException) = problem(
+        HttpStatus.CONFLICT, "INVALID_RISK_STATUS",
+        "Não é possível mudar o estado deste risco agora. Recarregue a página e tente de novo.",
     )
 
     /** The core's refusals (`IDENTITY_UNAVAILABLE` while reading the members), with their status and `Retry-After`. */

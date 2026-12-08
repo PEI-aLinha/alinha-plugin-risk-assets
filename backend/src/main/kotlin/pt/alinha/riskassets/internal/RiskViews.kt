@@ -4,7 +4,10 @@ import pt.alinha.riskassets.internal.domain.RiskBand
 import pt.alinha.riskassets.internal.domain.RiskMatrix
 import pt.alinha.riskassets.internal.domain.ScaleStep
 import pt.alinha.riskassets.internal.persistence.RiskEntity
+import pt.alinha.riskassets.internal.domain.REVIEW_ZONE
+import pt.alinha.riskassets.internal.domain.RiskStatus
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 /** `Risk` in the contract. Enum values go out in lowercase, as the contract lists them. */
@@ -23,6 +26,16 @@ data class RiskView(
     val acceptanceJustification: String?,
     val plainLanguage: String?,
     val actionIds: List<UUID>,
+    val description: String?,
+    val reviewMonths: Int?,
+    val nextReviewAt: LocalDate?,
+    val reviewOverdue: Boolean,
+    val residualLikelihood: Int?,
+    val residualImpact: Int?,
+    val residualScore: Int?,
+    val residualLevel: String?,
+    val status: String,
+    val archivedReason: String?,
     val createdAt: Instant,
     val updatedAt: Instant,
 )
@@ -33,24 +46,38 @@ data class RiskBandView(val level: String, val minScore: Int, val maxScore: Int)
 
 data class RiskMatrixView(val likelihood: List<ScaleStep>, val impact: List<ScaleStep>, val bands: List<RiskBandView>)
 
-internal fun RiskEntity.toView(matrix: RiskMatrix) = RiskView(
-    id = id,
-    version = checkNotNull(version) { "Risk $id was not saved yet" },
-    assetId = assetId,
-    threat = threat,
-    vulnerability = vulnerability,
-    likelihood = likelihood,
-    impact = impact,
-    score = score,
-    level = matrix.levelOf(score).name.lowercase(),
-    treatment = treatment?.name?.lowercase(),
-    ownerId = ownerId,
-    acceptanceJustification = acceptanceJustification,
-    plainLanguage = plainLanguage,
-    actionIds = actionIds.sorted(),
-    createdAt = createdAt,
-    updatedAt = updatedAt,
-)
+/** [today] is a parameter so tests can pin it; the review is overdue once its date has passed, unless archived. */
+internal fun RiskEntity.toView(matrix: RiskMatrix, today: LocalDate = LocalDate.now(REVIEW_ZONE)): RiskView {
+    val residualScore = residualLikelihood?.let { l -> residualImpact?.let { l * it } }
+    return RiskView(
+        id = id,
+        version = checkNotNull(version) { "Risk $id was not saved yet" },
+        assetId = assetId,
+        threat = threat,
+        vulnerability = vulnerability,
+        likelihood = likelihood,
+        impact = impact,
+        score = score,
+        level = matrix.levelOf(score).name.lowercase(),
+        treatment = treatment?.name?.lowercase(),
+        ownerId = ownerId,
+        acceptanceJustification = acceptanceJustification,
+        plainLanguage = plainLanguage,
+        actionIds = actionIds.sorted(),
+        description = description,
+        reviewMonths = reviewMonths,
+        nextReviewAt = nextReviewAt,
+        reviewOverdue = nextReviewAt?.let { it < today && status != RiskStatus.ARCHIVED } ?: false,
+        residualLikelihood = residualLikelihood,
+        residualImpact = residualImpact,
+        residualScore = residualScore,
+        residualLevel = residualScore?.let { matrix.levelOf(it).name.lowercase() },
+        status = status.name.lowercase(),
+        archivedReason = archivedReason,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+    )
+}
 
 internal fun RiskMatrix.toView() = RiskMatrixView(
     likelihood = likelihood,

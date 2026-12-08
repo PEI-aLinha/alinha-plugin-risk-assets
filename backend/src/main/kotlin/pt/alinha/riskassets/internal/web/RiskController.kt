@@ -34,12 +34,19 @@ data class RiskUpdate(
     val actionIds: List<UUID>? = null,
     val proposedActions: List<String>? = null,
     val roadmapFramework: String? = null,
+    val description: String? = null,
+    val reviewMonths: Int? = null,
+    val residualLikelihood: Int? = null,
+    val residualImpact: Int? = null,
 ) {
     fun toInput() = RiskInput(
         assetId, threat, vulnerability, likelihood, impact, treatment, ownerId, acceptanceJustification, plainLanguage,
-        actionIds, proposedActions, roadmapFramework,
+        actionIds, proposedActions, roadmapFramework, description, reviewMonths, residualLikelihood, residualImpact,
     )
 }
+
+/** Body of the status changes: the version that was read, and the reason when archiving. */
+data class RiskStatusChange(val version: Long? = null, val reason: String? = null)
 
 @RestController
 @RequestMapping("/api/risk-assets")
@@ -54,9 +61,10 @@ class RiskController(private val risks: RiskService, private val owners: RiskOwn
     fun list(
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "20") pageSize: Int,
+        @RequestParam(defaultValue = "false") includeArchived: Boolean,
     ): RiskPageView {
         if (page < 0 || pageSize !in 1..MAX_PAGE_SIZE) throw InvalidPageException()
-        return risks.list(page, pageSize)
+        return risks.list(page, pageSize, includeArchived)
     }
 
     /** Who may own a risk, to choose `ownerId` and to show the owner's name. */
@@ -81,6 +89,21 @@ class RiskController(private val risks: RiskService, private val owners: RiskOwn
         val ownerErrors = body.ownerId?.let { owners.errorsFor(it, stored = risks.get(riskId).ownerId) }.orEmpty()
         return risks.update(riskId, body.toInput(), body.version, ownerErrors)
     }
+
+    @RequiresPermission("risk", "edit")
+    @PostMapping("/risks/{riskId}/treated")
+    fun markTreated(@PathVariable riskId: UUID, @RequestBody body: RiskStatusChange): RiskView =
+        risks.markTreated(riskId, body.version)
+
+    @RequiresPermission("risk", "edit")
+    @PostMapping("/risks/{riskId}/archive")
+    fun archive(@PathVariable riskId: UUID, @RequestBody body: RiskStatusChange): RiskView =
+        risks.archive(riskId, body.version, body.reason)
+
+    @RequiresPermission("risk", "edit")
+    @PostMapping("/risks/{riskId}/reopen")
+    fun reopen(@PathVariable riskId: UUID, @RequestBody body: RiskStatusChange): RiskView =
+        risks.reopen(riskId, body.version)
 }
 
 internal const val MAX_PAGE_SIZE = 100

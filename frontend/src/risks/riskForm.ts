@@ -1,4 +1,4 @@
-import type { Risk, RiskInput, RiskTreatment } from './types'
+import type { Risk, RiskInput, RiskReviewMonths, RiskTreatment } from './types'
 
 /** The form's state. `null` means "not chosen" (no asset: a risk to the whole organization; no owner). */
 export interface RiskForm {
@@ -16,6 +16,14 @@ export interface RiskForm {
   actionIds: string[]
   /** New roadmap actions to create with the risk, in its save (alinha#239). Sent only with `mitigate`. */
   proposedActions: string[]
+  /** Technical description, for the technical team (risk-assets#19). */
+  description: string
+  /** "Próxima revisão": 3, 6 or 12 months, or none. */
+  reviewMonths: RiskReviewMonths | null
+  /** Whether the residual risk is given; the two values are kept while it is off, and sent only when on. */
+  hasResidual: boolean
+  residualLikelihood: number | null
+  residualImpact: number | null
 }
 
 export type RiskField = keyof RiskForm
@@ -29,17 +37,21 @@ export const THREAT_MAX = 200
 export const VULNERABILITY_MAX = 500
 export const ACCEPTANCE_JUSTIFICATION_MAX = 1000
 export const PLAIN_LANGUAGE_MAX = 300
+export const DESCRIPTION_MAX = 2000
+export const RESIDUAL_ABOVE_CURRENT =
+  'O risco residual não pode ser maior do que o risco atual: o tratamento só o mantém ou reduz.'
 
 /** The wizard's steps (prototype: Identificar → Avaliar → Tratar) and the fields each one asks. */
 export const STEPS: { label: string; description: string; fields: RiskField[] }[] = [
-  { label: 'Identificar', description: 'O que pode correr mal e a que ativo', fields: ['assetId', 'threat', 'vulnerability', 'plainLanguage'] },
+  { label: 'Identificar', description: 'O que pode correr mal e a que ativo', fields: ['assetId', 'threat', 'vulnerability', 'description', 'plainLanguage'] },
   { label: 'Avaliar', description: 'Quão provável e quão grave', fields: ['likelihood', 'impact'] },
-  { label: 'Tratar', description: 'O que fazer e quem acompanha', fields: ['treatment', 'acceptanceJustification', 'actionIds', 'proposedActions', 'ownerId'] },
+  { label: 'Tratar', description: 'O que fazer e quem acompanha', fields: ['treatment', 'acceptanceJustification', 'actionIds', 'proposedActions', 'residualLikelihood', 'reviewMonths', 'ownerId'] },
 ]
 
 export const emptyForm = (assetId: string | null = null): RiskForm => ({
   assetId, threat: '', vulnerability: '', likelihood: null, impact: null, treatment: null, ownerId: null,
   acceptanceJustification: '', plainLanguage: '', actionIds: [], proposedActions: [],
+  description: '', reviewMonths: null, hasResidual: false, residualLikelihood: null, residualImpact: null,
 })
 
 export const formOf = (risk: Risk): RiskForm => ({
@@ -54,7 +66,24 @@ export const formOf = (risk: Risk): RiskForm => ({
   plainLanguage: risk.plainLanguage ?? '',
   actionIds: [...(risk.actionIds ?? [])],
   proposedActions: [],
+  description: risk.description ?? '',
+  reviewMonths: risk.reviewMonths ?? null,
+  hasResidual: risk.residualLikelihood != null,
+  residualLikelihood: risk.residualLikelihood ?? null,
+  residualImpact: risk.residualImpact ?? null,
 })
+
+/** Both residual values, never above the current risk (same rule as the server). */
+function residualError(form: RiskForm): string | undefined {
+  const { likelihood, impact, residualLikelihood, residualImpact } = form
+  if (residualLikelihood === null || residualImpact === null) {
+    return 'Indique a probabilidade e o impacto previstos depois do tratamento.'
+  }
+  if (likelihood !== null && impact !== null && residualLikelihood * residualImpact > likelihood * impact) {
+    return RESIDUAL_ABOVE_CURRENT
+  }
+  return undefined
+}
 
 /**
  * Errors of [fields] (all by default). The server checks the same and more (scale values, membership). [saved] is
@@ -95,6 +124,13 @@ export function validate(
   if (fields.includes('actionIds') && form.treatment === 'mitigate' && links === 0 && !unlinkedLegacy) {
     errors.actionIds = 'Para mitigar, ligue pelo menos uma ação do roadmap (ou proponha uma nova).'
   }
+  if (fields.includes('description') && form.description.trim().length > DESCRIPTION_MAX) {
+    errors.description = `Use no máximo ${DESCRIPTION_MAX} caracteres.`
+  }
+  if (fields.includes('residualLikelihood') && form.hasResidual) {
+    const residual = residualError(form)
+    if (residual) errors.residualLikelihood = residual
+  }
   if (fields.includes('likelihood') && form.likelihood === null) errors.likelihood = 'Escolha a probabilidade.'
   if (fields.includes('impact') && form.impact === null) errors.impact = 'Escolha o impacto.'
   return errors
@@ -116,6 +152,10 @@ export const toInput = (form: RiskForm, roadmapFramework?: string): RiskInput =>
   plainLanguage: form.plainLanguage.trim() || null,
   actionIds: form.treatment === 'mitigate' ? [...new Set(form.actionIds)] : [],
   proposedActions: form.treatment === 'mitigate' ? form.proposedActions : [],
+  description: form.description.trim() || null,
+  reviewMonths: form.reviewMonths,
+  residualLikelihood: form.hasResidual ? form.residualLikelihood : null,
+  residualImpact: form.hasResidual ? form.residualImpact : null,
   ...(roadmapFramework && form.treatment === 'mitigate' && form.proposedActions.length > 0 ? { roadmapFramework } : {}),
 })
 
