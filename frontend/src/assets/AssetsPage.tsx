@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { CirclePlus, Layers, Plus } from 'lucide-react'
+import { CirclePlus, Download, Layers, Plus, Upload } from 'lucide-react'
 import { useHost } from '@alinha/plugin-sdk'
 import {
   Avatar, Button, CriticalityBadge, DataTable, EmptyState, ErrorState, Note, PageHeader, RiskBadge, Segmented,
@@ -9,6 +9,9 @@ import {
 import { useAllRisks } from '../risks/queries'
 import type { Risk } from '../risks/types'
 import { AssetDrawer } from './AssetDrawer'
+import { assetsCsv } from './assetCsv'
+import { ImportDialog } from './ImportDialog'
+import { downloadCsv } from '../risks/exportRisks'
 import { registerRiskPath } from './AssetRisks'
 import { ServiceMap } from './ServiceMap'
 import { ServicesDrawer } from './ServicesDrawer'
@@ -182,10 +185,19 @@ function AssetsPage({ area }: { area: Area }) {
               </dd>
             </div>
           </dl>
-          {/*
-            File actions sit here, with the summary they act on (prototype). risk-assets#7 adds "Exportar Lista de
-            Ativos" here, on the export endpoint from #27 (GET /risk-assets/export, asset:read).
-          */}
+          <div className="flex flex-wrap items-center gap-2">
+            {all.length > 0 && (
+              <Button variant="secondary" size="sm" icon={<Download className="size-4" aria-hidden />}
+                onClick={() => downloadCsv(`inventario-ativos-${organization?.slug ?? 'organizacao'}.csv`, assetsCsv(visible, allServices))}>
+                Exportar CSV
+              </Button>
+            )}
+            {canCreate && (
+              <Button variant="secondary" size="sm" icon={<Upload className="size-4" aria-hidden />} onClick={() => update({ import: '1' })}>
+                Importar CSV
+              </Button>
+            )}
+          </div>
         </div>
 
         {all.length > 0 && (
@@ -239,6 +251,7 @@ function AssetsPage({ area }: { area: Area }) {
       {params.get('services') === '1' && can('critical-service') && (
         <ServicesDrawer services={allServices} assets={all} onClose={() => update({ services: null })} />
       )}
+      {canCreate && params.get('import') === '1' && <ImportDialog services={allServices} onClose={() => update({ import: null })} />}
       {canCreate && params.get('new') === '1' && (
         <AssetDrawer key="new" asset={null} mode="new" services={allServices} area={area} onClose={() => update({ new: null })} />
       )}
