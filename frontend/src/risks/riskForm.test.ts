@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { emptyForm, firstStepWithError, formOf, isFormField, isSameForm, toInput, validate } from './riskForm'
+import { RESIDUAL_ABOVE_CURRENT, emptyForm, firstStepWithError, formOf, isFormField, isSameForm, toInput, validate } from './riskForm'
 import { RISKS } from '../test/fixtures'
 
 describe('riskForm', () => {
@@ -17,7 +17,7 @@ describe('riskForm', () => {
 
   it('builds the request body with trimmed text and nulls for what is empty', () => {
     const form = { ...emptyForm('a1'), threat: '  Ransomware ', vulnerability: '   ', likelihood: 2, impact: 3 }
-    expect(toInput(form)).toEqual({ assetId: 'a1', threat: 'Ransomware', vulnerability: null, likelihood: 2, impact: 3, treatment: null, ownerId: null, acceptanceJustification: null, plainLanguage: null, actionIds: [], proposedActions: [] })
+    expect(toInput(form)).toEqual({ assetId: 'a1', threat: 'Ransomware', vulnerability: null, likelihood: 2, impact: 3, treatment: null, ownerId: null, acceptanceJustification: null, plainLanguage: null, actionIds: [], proposedActions: [], description: null, reviewMonths: null, residualLikelihood: null, residualImpact: null })
   })
 
   it('asks why a risk is accepted, and sends the reason only with accept', () => {
@@ -82,5 +82,24 @@ describe('riskForm', () => {
     const legacy = { ...emptyForm(), threat: 'Ransomware', likelihood: 1, impact: 1, treatment: 'mitigate' as const }
     expect(validate(legacy, undefined, legacy)).toEqual({})
     expect(validate(legacy, undefined, { ...legacy, actionIds: ['a'] })).toHaveProperty('actionIds')
+  })
+
+  it('checks the residual risk like the server: both values, never above the current risk', () => {
+    const base = { ...emptyForm(), threat: 'Ransomware', likelihood: 2, impact: 2, hasResidual: true }
+    expect(validate(base)).toEqual({ residualLikelihood: 'Indique a probabilidade e o impacto previstos depois do tratamento.' })
+    expect(validate({ ...base, residualLikelihood: 3, residualImpact: 2 })).toEqual({ residualLikelihood: RESIDUAL_ABOVE_CURRENT })
+    expect(validate({ ...base, residualLikelihood: 1, residualImpact: 2 })).toEqual({})
+    expect(firstStepWithError({ residualLikelihood: 'x' })).toBe(2)
+    // Turned off, the values are kept in the form but not sent.
+    expect(toInput({ ...base, hasResidual: false, residualLikelihood: 1, residualImpact: 1 }))
+      .toMatchObject({ residualLikelihood: null, residualImpact: null })
+  })
+
+  it('sends the description and the review period, and reads them back', () => {
+    const form = { ...emptyForm(), threat: 'Ransomware', likelihood: 1, impact: 1, description: '  Detalhe  ', reviewMonths: 6 as const }
+    expect(toInput(form)).toMatchObject({ description: 'Detalhe', reviewMonths: 6 })
+    expect(validate({ ...form, description: 'd'.repeat(2001) })).toEqual({ description: 'Use no máximo 2000 caracteres.' })
+    expect(formOf(RISKS[0])).toMatchObject({ reviewMonths: 6, hasResidual: true, residualLikelihood: 1, residualImpact: 2 })
+    expect(isFormField('reviewMonths')).toBe(true)
   })
 })

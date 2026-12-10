@@ -52,6 +52,7 @@ describe('RiskEditDrawer', () => {
       likelihood: 2, impact: 3, treatment: 'accept', ownerId: RUI, version: 3,
       acceptanceJustification: 'O custo de tratar é maior do que o impacto.',
       plainLanguage: 'Um vírus pode parar a produção durante dias.', actionIds: [], proposedActions: [],
+      description: null, reviewMonths: 6, residualLikelihood: 1, residualImpact: 2,
     }))
     expect(await screen.findByText('Risco atualizado')).toBeInTheDocument()
   })
@@ -101,5 +102,18 @@ describe('RiskEditDrawer', () => {
     const dialog = await open(fakeApi(routes({}, page([old]))))
     expect(within(dialog).getByRole('radio', { name: /Valor 5/ })).toBeChecked()
     expect(within(dialog).getByRole('combobox', { name: /Responsável pelo risco/ })).toHaveTextContent('Pessoa que já não está na organização')
+  })
+
+  it('asks before discarding unsaved edits when the status changes', async () => {
+    const api = fakeApi({
+      ...routes({}),
+      'POST /risk-assets/risks/r1/treated': { ...RISKS[0], status: 'treated', version: 4 },
+    })
+    const dialog = await open(api)
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Ameaça' }), { target: { value: 'Outra ameaça' } })
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Marcar como tratado' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Descartar as alterações?' })).toBeInTheDocument()
   })
 })

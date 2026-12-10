@@ -9,10 +9,12 @@ import org.springframework.web.ErrorResponseException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
+import pt.alinha.riskassets.internal.ArchivedRiskException
 import pt.alinha.riskassets.internal.InvalidRiskException
 import pt.alinha.riskassets.internal.RegisterNotReleasedException
 import pt.alinha.riskassets.internal.RiskNotFoundException
 import pt.alinha.riskassets.internal.StaleRiskVersionException
+import pt.alinha.riskassets.internal.domain.InvalidRiskTransitionException
 
 /**
  * RFC 9457 Problem Details with `code` and `errors` (ADR 0003). `detail` is shown to the user, in Portuguese.
@@ -62,6 +64,18 @@ class RiskProblems {
     fun stale() = problem(
         HttpStatus.CONFLICT, "VERSION_CONFLICT",
         "O risco foi alterado entretanto. Recarregue a página e volte a fazer as alterações.",
+    )
+
+    @ExceptionHandler(ArchivedRiskException::class)
+    fun archived() = problem(
+        HttpStatus.CONFLICT, "INVALID_RISK_STATUS",
+        "Este risco está arquivado. Reabra-o antes de o alterar.",
+    )
+
+    @ExceptionHandler
+    fun invalidTransition(e: InvalidRiskTransitionException) = problem(
+        HttpStatus.CONFLICT, "INVALID_RISK_STATUS",
+        "Não é possível mudar o estado deste risco agora. Recarregue a página e tente de novo.",
     )
 
     /** The core's refusals (`IDENTITY_UNAVAILABLE` while reading the members), with their status and `Retry-After`. */

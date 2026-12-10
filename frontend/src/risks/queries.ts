@@ -14,13 +14,14 @@ const isRegisterNotReleased = (e: unknown) =>
  * The register, highest score first (the server's order; the UI never sorts or computes levels again). `null` while
  * the client may not read it yet: the consultant has not validated the roadmap (alinha#240).
  */
-export function useAllRisks(enabled = true) {
+export function useAllRisks(enabled = true, includeArchived = false) {
   const { api } = useHost()
   return useQuery<Risk[] | null>({
-    queryKey: [...KEYS.risks, 'all'],
+    queryKey: includeArchived ? [...KEYS.risks, 'all', 'archived'] : [...KEYS.risks, 'all'],
     queryFn: async ({ signal }) => {
       try {
-        return await allPages<Risk>(api, '/risk-assets/risks', signal)
+        const path = includeArchived ? '/risk-assets/risks?includeArchived=true' : '/risk-assets/risks'
+        return await allPages<Risk>(api, path, signal)
       } catch (e) {
         if (isRegisterNotReleased(e)) return null
         throw e
@@ -43,6 +44,20 @@ export const useRegisterRisk = () =>
 
 export const useUpdateRisk = (id: string) =>
   useApiMutation<RiskUpdate, Risk>({ method: 'PUT', path: `/risk-assets/risks/${id}`, invalidates: [KEYS.risks, KEYS.roadmap] })
+
+/** A status change (risk-assets#19): mark as treated, archive with a reason, or reopen. */
+export type RiskStatusChange = { version: number } & (
+  | { kind: 'treated' }
+  | { kind: 'archive'; reason: string }
+  | { kind: 'reopen' }
+)
+
+/** `POST /risks/{id}/<kind>`; the body is the version (and the reason when archiving). */
+export const useChangeRiskStatus = (id: string) =>
+  useApiMutation<RiskStatusChange, Risk>({
+    path: ({ kind }) => `/risk-assets/risks/${id}/${kind}`,
+    invalidates: [KEYS.risks],
+  })
 
 /**
  * The organization's current roadmap of the chosen framework ([useRoadmapFramework]; the server's default without

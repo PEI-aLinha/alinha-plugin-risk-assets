@@ -1,13 +1,14 @@
 import { EntityHistory, joinList, type AuditEvent } from '../history/EntityHistory'
 import { useRoadmap } from './queries'
 import { actionCount } from './RiskTable'
-import { KEYS, LEVEL_LABEL } from './types'
+import { KEYS, LEVEL_LABEL, STATUS_LABEL, type RiskStatus } from './types'
 
 const FIELD_LABEL: Record<string, string> = {
   assetId: 'o ativo', threat: 'a ameaça', vulnerability: 'a fragilidade', likelihood: 'a probabilidade',
   impact: 'o impacto', treatment: 'o tratamento', ownerId: 'o responsável',
   acceptanceJustification: 'a justificação da aceitação', plainLanguage: 'a frase para a empresa',
-  actions: 'as ações do roadmap',
+  actions: 'as ações do roadmap', description: 'a descrição', reviewMonths: 'a próxima revisão',
+  residual: 'o risco residual',
 }
 
 const level = (v: unknown) => (typeof v === 'string' && v in LEVEL_LABEL ? LEVEL_LABEL[v as keyof typeof LEVEL_LABEL] : null)
@@ -50,10 +51,19 @@ export function describe(event: Pick<AuditEvent, 'action' | 'details'>, titleOf:
     const what = parts.length ? parts.join('; ') : 'alterou o risco'
     const before = level(event.details.levelBefore)
     const after = level(event.details.level)
-    return before && after ? `${what}; o nível passou de ${before} para ${after}` : what
+    const withLevel = before && after ? `${what}; o nível passou de ${before} para ${after}` : what
+    // A new treatment can move the status; the entry then carries `from`/`to` like a status change.
+    const to = statusOf(event.details.to)
+    return to ? `${withLevel}; o estado passou para ${to.toLowerCase()}` : withLevel
+  }
+  if (event.action === 'risk.status-changed') {
+    const to = statusOf(event.details.to)
+    return to ? `mudou o estado para ${to.toLowerCase()}` : 'mudou o estado do risco'
   }
   return event.action
 }
+
+const statusOf = (v: unknown) => (typeof v === 'string' && v in STATUS_LABEL ? STATUS_LABEL[v as RiskStatus] : null)
 
 /**
  * The risk's change history (`audit:read`): the consultant, and the Designated Officer once the register is visible

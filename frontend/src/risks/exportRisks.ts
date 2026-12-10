@@ -1,6 +1,6 @@
 import { OLDER_ROADMAP_ACTION } from './RoadmapActionPicker'
 import { actionCount, type RiskNames } from './RiskTable'
-import { LEVEL_LABEL, TREATMENT_LABEL, clientTitle, type Risk, type RiskMatrixConfig, type RoadmapAction } from './types'
+import { LEVEL_LABEL, STATUS_LABEL, TREATMENT_LABEL, clientTitle, shortDate, type Risk, type RiskMatrixConfig, type RoadmapAction } from './types'
 
 /** Quotes a cell; a leading `= + - @` gets a `'` so a spreadsheet does not run it as a formula (CSV injection). */
 export function csvCell(value: string): string {
@@ -26,7 +26,7 @@ export function risksCsv(
   const headers = [
     ...(forClient ? ['O que pode acontecer'] : ['Risco', 'O que isto significa para a empresa']),
     'Ativo', 'Fragilidade', 'Probabilidade', 'Impacto', 'Nível', 'Tratamento', 'Ações ligadas', 'Justificação da aceitação',
-    'Responsável pelo risco',
+    'Responsável pelo risco', 'Estado', 'Próxima revisão', 'Nível residual',
   ]
   const rows = risks.map((r) => [
     ...(forClient ? [clientTitle(r)] : [r.threat, r.plainLanguage ?? '']),
@@ -39,6 +39,9 @@ export function risksCsv(
     linkedActions(r, actions),
     r.acceptanceJustification ?? '',
     names.owner(r) ?? '',
+    STATUS_LABEL[r.status],
+    r.nextReviewAt ? shortDate(r.nextReviewAt) : '',
+    r.residualLevel ? LEVEL_LABEL[r.residualLevel] : '',
   ])
   return [headers, ...rows].map((row) => row.map(csvCell).join(';')).join('\r\n')
 }

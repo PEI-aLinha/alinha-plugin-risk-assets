@@ -98,6 +98,7 @@ describe('RiskWizard', () => {
     expect(sentBody(api)).toEqual({
       assetId: SERVER, threat: 'Ransomware no servidor', vulnerability: null, likelihood: 2, impact: 3, treatment: 'mitigate', ownerId: null,
       acceptanceJustification: null, plainLanguage: null, actionIds: [ACT_MFA], proposedActions: [],
+      description: null, reviewMonths: null, residualLikelihood: null, residualImpact: null,
     })
   }, SAVE_TEST_TIMEOUT_MS)
 

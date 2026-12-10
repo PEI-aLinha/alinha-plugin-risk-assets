@@ -3,7 +3,7 @@ import { Button, Drawer, Note, RiskBadge, Tabs } from '@alinha/ui'
 import { useCanReadHistory } from '../history/EntityHistory'
 import { useRoadmap } from './queries'
 import { RiskHistory } from './RiskHistory'
-import { LEVEL_LABEL, TREATMENT_LABEL, clientTitle, type Risk, type RiskMatrixConfig, type RoadmapAction } from './types'
+import { LEVEL_LABEL, STATUS_LABEL, TREATMENT_LABEL, clientTitle, shortDate, type Risk, type RiskMatrixConfig, type RoadmapAction } from './types'
 
 interface RiskReadDrawerProps {
   risk: Risk
@@ -31,6 +31,17 @@ export function RiskReadDrawer({ risk, matrix, assetName, ownerName, onClose }: 
         <Item term={`Porque é ${LEVEL_LABEL[risk.level]}`}>
           {`${label(matrix?.likelihood, risk.likelihood)} × ${label(matrix?.impact, risk.impact)} = ${risk.score} (probabilidade × impacto)`}
         </Item>
+        <Item term="Estado">{STATUS_LABEL[risk.status]}</Item>
+        {risk.status === 'archived' && risk.archivedReason && <Item term="Porque foi arquivado">{risk.archivedReason}</Item>}
+        {risk.nextReviewAt && (
+          <Item term="Próxima revisão">
+            {shortDate(risk.nextReviewAt)}
+            {risk.reviewOverdue && <span className="font-bold text-danger"> · Revisão atrasada</span>}
+          </Item>
+        )}
+        {risk.residualLevel && (
+          <Item term="Depois das ações">{`Risco ${LEVEL_LABEL[risk.residualLevel]} previsto (${risk.residualScore})`}</Item>
+        )}
         <Item term="Tratamento">{risk.treatment ? TREATMENT_LABEL[risk.treatment] : 'Ainda por decidir'}</Item>
         {risk.acceptanceJustification && <Item term="Porque foi aceite">{risk.acceptanceJustification}</Item>}
         <Item term="Responsável pelo risco">{ownerName ?? '—'}</Item>

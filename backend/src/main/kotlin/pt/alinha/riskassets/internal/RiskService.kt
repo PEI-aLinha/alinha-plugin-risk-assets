@@ -14,19 +14,24 @@ import pt.alinha.core.tenant.CorrelationContext
 import pt.alinha.core.tenant.TenantContext
 import pt.alinha.riskassets.events.RiskRegistered
 import pt.alinha.riskassets.internal.domain.FieldError
+import pt.alinha.riskassets.internal.domain.REVIEW_ZONE
 import pt.alinha.riskassets.internal.domain.RiskData
 import pt.alinha.riskassets.internal.domain.RiskInput
+import pt.alinha.riskassets.internal.domain.RiskLifecycle
 import pt.alinha.riskassets.internal.domain.RiskMatrix
+import pt.alinha.riskassets.internal.domain.RiskStatus
 import pt.alinha.riskassets.internal.domain.RiskValidator
 import pt.alinha.riskassets.internal.domain.Validation
 import pt.alinha.riskassets.internal.persistence.AssetRepository
 import pt.alinha.riskassets.internal.persistence.RiskActionLink
 import pt.alinha.riskassets.internal.persistence.RiskEntity
 import pt.alinha.riskassets.internal.persistence.RiskRepository
-import java.time.Instant
+import java.time.Clock
+import java.time.LocalDate
 import java.util.UUID
 
 internal const val RISK_ENTITY_TYPE = "risk"
+private const val RELOAD = "Recarregue a página e volte a fazer as alterações."
 
 /** Highest score first; among equal scores, the one changed most recently. `id` keeps pages stable. */
 private val REGISTER_ORDER = Sort.by(Sort.Order.desc("score"), Sort.Order.desc("updatedAt"), Sort.Order.asc("id"))
@@ -45,20 +50,25 @@ class RiskService(
     /** The assessment plugin's roadmap, through the core; absent when no plugin implements it (then nothing links). */
     private val roadmap: ObjectProvider<RoadmapActions>,
     private val permissions: Permissions,
+    /** For the dates the risk keeps and the overdue review; tests replace it. */
+    private val clock: Clock = Clock.system(REVIEW_ZONE),
 ) {
     fun matrix(): RiskMatrixView = matrix.toView()
 
+    private fun today(): LocalDate = LocalDate.now(clock.withZone(REVIEW_ZONE))
+
     @Transactional(readOnly = true)
-    fun list(page: Int, pageSize: Int): RiskPageView {
+    fun list(page: Int, pageSize: Int, includeArchived: Boolean = false): RiskPageView {
         requireReleased()
-        val result = risks.findAllBy(PageRequest.of(page, pageSize, REGISTER_ORDER))
-        return RiskPageView(result.content.map { it.toView(matrix) }, page, pageSize, result.totalElements)
+        val request = PageRequest.of(page, pageSize, REGISTER_ORDER)
+        val result = if (includeArchived) risks.findAllBy(request) else risks.findAllByStatusNot(RiskStatus.ARCHIVED, request)
+        return RiskPageView(result.content.map { it.toView(matrix, today()) }, page, pageSize, result.totalElements)
     }
 
     @Transactional(readOnly = true)
     fun get(id: UUID): RiskView {
         requireReleased()
-        return (risks.findOneById(id) ?: throw RiskNotFoundException()).toView(matrix)
+        return (risks.findOneById(id) ?: throw RiskNotFoundException()).toView(matrix, today())
     }
 
     /**
@@ -79,7 +89,7 @@ class RiskService(
     fun register(input: RiskInput, extraErrors: List<FieldError> = emptyList()): RiskView {
         val risk = validated(input, extraErrors)
         val links = resolveLinks(risk.actionIds, stored = emptySet()) + proposeActions(risk)
-        val now = Instant.now()
+        val now = clock.instant()
         val entity = risks.saveAndFlush(RiskEntity(UUID.randomUUID(), now, risk).apply { linkActions(links) })
         val level = matrix.levelOf(entity.score)
         audit.record(
@@ -91,7 +101,7 @@ class RiskService(
             ),
         )
         events.publishEvent(RiskRegistered(tenants.current(), correlation.current(), entity.id, now))
-        return entity.toView(matrix)
+        return entity.toView(matrix, today())
     }
 
     /**
@@ -104,8 +114,10 @@ class RiskService(
         val entity = risks.findOneById(id) ?: throw RiskNotFoundException()
         // Then the version: a stale form is a 409 even if it also has invalid fields, since its data is outdated anyway.
         if (version != null && version != entity.version) throw StaleRiskVersionException()
+        // Out of the register: no edits and no roadmap proposals until it is reopened.
+        if (entity.status == RiskStatus.ARCHIVED) throw ArchivedRiskException()
         val missingVersion = if (version == null) {
-            listOf(FieldError("version", "Recarregue a página e volte a fazer as alterações."))
+            listOf(FieldError("version", RELOAD))
         } else {
             emptyList()
         } + extraErrors
@@ -114,8 +126,9 @@ class RiskService(
         val links = resolveLinks(risk.actionIds, stored = entity.actions) + proposeActions(risk)
         val levelBefore = matrix.levelOf(entity.score)
         val actionsBefore = entity.actionIds
-        val changed = entity.update(risk, Instant.now(), links)
-        if (changed.isEmpty()) return entity.toView(matrix)
+        val statusBefore = entity.status
+        val changed = entity.update(risk, clock.instant(), links)
+        if (changed.isEmpty()) return entity.toView(matrix, today())
         val saved = risks.saveAndFlush(entity)
         val levelAfter = matrix.levelOf(saved.score)
         val details = buildMap {
@@ -128,9 +141,50 @@ class RiskService(
                 put("actionsAdded", (saved.actionIds - actionsBefore).map(UUID::toString).sorted())
                 put("actionsRemoved", (actionsBefore - saved.actionIds).map(UUID::toString).sorted())
             }
+            // A new treatment can move the status (RiskLifecycle.onSave): the entry says so, as a status change does.
+            if (saved.status != statusBefore) {
+                put("from", statusBefore.name.lowercase())
+                put("to", saved.status.name.lowercase())
+            }
         }
         audit.record("risk.updated", RISK_ENTITY_TYPE, saved.id.toString(), details)
-        return saved.toView(matrix)
+        return saved.toView(matrix, today())
+    }
+
+    /** Marks the risk as treated (its actions are done). Needs a treatment; 409 if closed already. */
+    @Transactional
+    fun markTreated(id: UUID, version: Long?) = changeStatus(id, version) { RiskLifecycle.markTreated(it.status, it.treatment) to null }
+
+    /** Archives the risk (it no longer exists) with a reason of 10 to 500 characters (422 field `reason`). */
+    @Transactional
+    fun archive(id: UUID, version: Long?, reason: String?) = changeStatus(id, version) {
+        val trimmed = when (val result = RiskLifecycle.archivedReason(reason)) {
+            is Validation.Valid -> result.value
+            is Validation.Invalid -> throw InvalidRiskException(result.errors)
+        }
+        RiskLifecycle.archive(it.status) to trimmed
+    }
+
+    /** Reopens a treated or archived risk: its status follows the treatment again. */
+    @Transactional
+    fun reopen(id: UUID, version: Long?) = changeStatus(id, version) { RiskLifecycle.reopen(it.status, it.treatment) to null }
+
+    /**
+     * 404 for an unknown id, 422 without a version, 409 on a stale one, then [next] gives the new status and reason
+     * (it may refuse with 422 or 409). Audited in this transaction.
+     */
+    private fun changeStatus(id: UUID, version: Long?, next: (RiskEntity) -> Pair<RiskStatus, String?>): RiskView {
+        val entity = risks.findOneById(id) ?: throw RiskNotFoundException()
+        if (version == null) throw InvalidRiskException(listOf(FieldError("version", RELOAD)))
+        if (version != entity.version) throw StaleRiskVersionException()
+        val (to, reason) = next(entity)
+        val from = entity.changeStatus(to, clock.instant(), reason)
+        val saved = risks.saveAndFlush(entity)
+        audit.record(
+            "risk.status-changed", RISK_ENTITY_TYPE, saved.id.toString(),
+            mapOf("from" to from.name.lowercase(), "to" to to.name.lowercase()),
+        )
+        return saved.toView(matrix, today())
     }
 
     /**
