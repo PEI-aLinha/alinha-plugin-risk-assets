@@ -131,6 +131,24 @@ class AssistantContextIntegrationTest {
     }
 
     @Test
+    fun `a caller of another organization than the session's gets nothing, released or not`() {
+        mvc.createAsset(bearer("responsible", tenantA))
+        registerRisk(tenantA, "Ransomware cifra o servidor", 3, 3)
+        fun assetsForB() = asTenant(tenantA) { assetContext.contextFor(caller(tenantB, "asset:read")) }
+        fun risksForB() = asTenant(tenantA) { riskContext.contextFor(caller(tenantB, "risk:read")) }
+
+        assertThat(assetsForB()).isNull()
+        assertThat(risksForB()).isNull()
+
+        roadmap.unvalidate(tenantA)
+        try {
+            assertThat(risksForB()).isNull()
+        } finally {
+            roadmap.validate(tenantA)
+        }
+    }
+
+    @Test
     fun `null without permission or before the register is released`() {
         mvc.createAsset(bearer("responsible", tenantA))
         registerRisk(tenantA, "Ransomware cifra o servidor", 3, 3)
