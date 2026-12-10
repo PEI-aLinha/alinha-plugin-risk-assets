@@ -125,18 +125,22 @@ class AssistantContextIntegrationTest {
     }
 
     @Test
-    fun `null without permission, without data or before the register is released`() {
+    fun `an empty inventory and register are told as zero, not left out`() {
+        assertThat(ask(assetContext, tenantA, "asset:read")!!.value("Total de ativos")).isEqualTo("0")
+        assertThat(ask(riskContext, tenantA, "risk:read")!!.value("Total de riscos")).isEqualTo("0")
+    }
+
+    @Test
+    fun `null without permission or before the register is released`() {
         mvc.createAsset(bearer("responsible", tenantA))
         registerRisk(tenantA, "Ransomware cifra o servidor", 3, 3)
 
         assertThat(ask(assetContext, tenantA)).isNull()
         assertThat(ask(riskContext, tenantA, "asset:read")).isNull()
-        assertThat(ask(assetContext, tenantB, "asset:read")).isNull()
-        assertThat(ask(riskContext, tenantB, "risk:read")).isNull()
 
         roadmap.unvalidate(tenantA)
         try {
-            assertThat(ask(riskContext, tenantA, "risk:read")).isNull()
+            assertThat(ask(riskContext, tenantA, "risk:read")!!.facts).containsExactly(UNRELEASED_REGISTER)
             assertThat(ask(riskContext, tenantA, "risk:read", "risk:read-draft")).isNotNull()
         } finally {
             roadmap.validate(tenantA)

@@ -41,6 +41,12 @@ private val TYPE_LABEL = mapOf(
     AssetType.OTHER to "outro",
 )
 
+/** All a client is told before the register is released: that it exists but waits for the consultant, nothing in it. */
+internal val UNRELEASED_REGISTER = AssistantFact(
+    "Registo de riscos",
+    "ainda não disponível: a equipa de consultoria tem de validar o plano de ação",
+)
+
 /** Label of a risk with neither a plain-language description nor a threat (a blank fact label tells the model nothing). */
 internal const val UNNAMED_RISK = "Risco sem descrição"
 
@@ -69,7 +75,6 @@ class AssetAssistantContext(
         // Same permission as GET /api/risk-assets/assets.
         if (!caller.can("asset", "read") || !isCurrentTenant(tenants, caller)) return null
         val all = assets.findAllByOrderByNameAscIdAsc()
-        if (all.isEmpty()) return null
         val byCriticality = Criticality.entries.reversed().map { c ->
             AssistantFact("Ativos de criticidade ${CRITICALITY_LABEL.getValue(c)}", all.count { it.criticality == c }.toString())
         }
@@ -101,9 +106,10 @@ class RiskAssistantContext(
     override fun contextFor(caller: AssistantCaller): AssistantContextSection? {
         // Same permission and release rule as GET /api/risk-assets/risks.
         if (!caller.can("risk", "read") || !isCurrentTenant(tenants, caller)) return null
-        if (!caller.can("risk", "read-draft") && roadmap.getIfAvailable()?.isValidated() != true) return null
+        if (!caller.can("risk", "read-draft") && roadmap.getIfAvailable()?.isValidated() != true) {
+            return AssistantContextSection(listOf(UNRELEASED_REGISTER))
+        }
         val all = risks.findAllByOrderByIdAsc().map { it to matrix.levelOf(it.score) }
-        if (all.isEmpty()) return null
         val byLevel = RiskLevel.entries.reversed().map { level ->
             AssistantFact("Riscos de nível ${LEVEL_LABEL.getValue(level)}", all.count { it.second == level }.toString())
         }
