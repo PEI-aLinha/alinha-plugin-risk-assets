@@ -14,13 +14,14 @@ permissions:
 
 jobs:
   ci:
-    # Coordinated change with alinha#360 (docs/rbac.md and the risk contract): back to main, in uses: too, once it merges.
-    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@feat/19-risk-status-review-residual
+    # Coordinated with the main repo's fix/319-audit-visibility (core.audit.AuditVisibility): back to @main and no
+    # main-ref once that is merged.
+    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@fix/319-audit-visibility
     with:
+      main-ref: fix/319-audit-visibility
       plugin-path: plugins/feature/risk-assets
       gradle-project: risk-assets
       npm-package: "@alinha/plugin-risk-assets"
-      main-ref: feat/19-risk-status-review-residual
     secrets:
       ALINHA_READ_TOKEN: ${{ secrets.ALINHA_READ_TOKEN }}   # private repos only
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
