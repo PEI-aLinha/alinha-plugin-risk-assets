@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Download, ShieldAlert } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import { useHost, useUserNames } from '@alinha/plugin-sdk'
-import { Button, EmptyState, ErrorState, Note, PageHeader, SkeletonRows, type MatrixCell } from '@alinha/ui'
+import { Button, Checkbox, EmptyState, ErrorState, Note, PageHeader, Segmented, SkeletonRows, type MatrixCell } from '@alinha/ui'
 import { downloadCsv, risksCsv } from './exportRisks'
 import { MatrixCard } from './MatrixCard'
 import { NextAction } from './NextAction'
@@ -15,7 +15,7 @@ import { RoadmapRaised } from './RoadmapRaised'
 import { SeverestRisk } from './SeverestRisk'
 import { useAllAssets, useAllRisks, useRiskMatrix, useRoadmap } from './queries'
 import { ROADMAP_PARAM, RoadmapFrameworkContext } from './roadmapFramework'
-import { ASSET_REMOVED, WHOLE_ORGANIZATION, type Risk } from './types'
+import { ASSET_REMOVED, STATUS_LABEL, WHOLE_ORGANIZATION, type Risk } from './types'
 
 /**
  * The organization's risk register (FR36, US36). The consultant registers and edits risks; the Designated Officer
@@ -38,7 +38,9 @@ function RiskRegister() {
   const { can, organization } = useHost()
   const canEdit = can('risk', 'edit')
   const [params, setParams] = useSearchParams()
-  const risks = useAllRisks()
+  const showArchived = canEdit && params.get('archived') === '1'
+  const statusFilter = statusOf(params)
+  const risks = useAllRisks(true, showArchived)
   const matrix = useRiskMatrix()
   const assets = useAllAssets()
   // Owners by name from the core's directory, so a former member keeps a label (risk-assets#26).
@@ -118,7 +120,10 @@ function RiskRegister() {
     )
   }
   const all = risks.data
-  const shown = selected ? all.filter((r) => r.likelihood === selected.likelihood && r.impact === selected.impact) : all
+  const active = all.filter((r) => r.status !== 'archived')
+  const shown = all
+    .filter((r) => !selected || (r.likelihood === selected.likelihood && r.impact === selected.impact))
+    .filter((r) => statusFilter === 'all' || r.status === statusFilter)
   const open = all.find((r) => r.id === params.get('risk'))
   const wizard = canEdit && params.get('new') === '1'
 
@@ -127,12 +132,29 @@ function RiskRegister() {
       <h2 id="risk-list" className="text-[1.125rem] font-bold text-ink">
         {canEdit ? 'Riscos registados' : 'O que pode correr mal'} · {all.length}
       </h2>
-      <RiskTable risks={shown} names={names} highlightId={all[0]?.id ?? null} onOpen={openRisk} forClient={!canEdit}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Segmented<StatusFilter> ariaLabel="Filtrar por estado" value={statusFilter}
+          onChange={(v) => update((p) => (v === 'all' ? p.delete('status') : p.set('status', v)))}
+          options={STATUS_FILTERS.filter((f) => f.value !== 'archived' || showArchived)} />
+        {canEdit && (
+          <Checkbox label="Mostrar riscos arquivados" checked={showArchived}
+            onChange={(e) => update((p) => {
+              if (e.target.checked) p.set('archived', '1')
+              else {
+                p.delete('archived')
+                if (p.get('status') === 'archived') p.delete('status')
+              }
+            })} />
+        )}
+      </div>
+      <RiskTable risks={shown} names={names} highlightId={active[0]?.id ?? null} onOpen={openRisk} forClient={!canEdit}
         empty={<p className="p-6 text-center text-ink-soft">Nenhum risco neste quadrado da matriz.</p>} />
-      {selected && <p className="text-[0.8125rem] text-muted">A mostrar {shown.length} de {all.length} riscos (filtro da matriz).</p>}
+      {(selected || statusFilter !== 'all') && (
+        <p className="text-[0.8125rem] text-muted">A mostrar {shown.length} de {all.length} riscos (filtro).</p>
+      )}
     </section>
   )
-  const heatMap = <MatrixCard matrix={matrix.data} risks={all} selected={selected} onSelect={select} />
+  const heatMap = <MatrixCard matrix={matrix.data} risks={active} selected={selected} onSelect={select} />
 
   return (
     <>
@@ -163,8 +185,8 @@ function RiskRegister() {
             <RoadmapRaised key={`${saved.risk.id}-${saved.risk.version}`} risk={saved.risk} ranksBefore={saved.ranksBefore}
               onDismiss={() => setSaved(null)} />
           )}
-          {canEdit && <NextAction risks={all} onOpen={openRisk} />}
-          <SeverestRisk risks={all} assetName={names.asset(all[0])} onOpen={openRisk} forClient={!canEdit} />
+          {canEdit && <NextAction risks={active} onOpen={openRisk} />}
+          {active.length > 0 && <SeverestRisk risks={active} assetName={names.asset(active[0])} onOpen={openRisk} forClient={!canEdit} />}
           {canEdit ? <>{heatMap}{table}</> : <>{table}{heatMap}</>}
         </div>
       )}
@@ -175,6 +197,18 @@ function RiskRegister() {
       {wizard && <RiskWizard matrix={matrix.data} assetId={params.get('asset')} onClose={closeAfterSave} />}
     </>
   )
+}
+
+type StatusFilter = 'all' | Risk['status']
+
+const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
+  { value: 'all', label: 'Todos' },
+  ...(Object.entries(STATUS_LABEL) as [Risk['status'], string][]).map(([value, label]) => ({ value, label })),
+]
+
+function statusOf(params: URLSearchParams): StatusFilter {
+  const value = params.get('status')
+  return STATUS_FILTERS.find((f) => f.value === value)?.value ?? 'all'
 }
 
 function cellOf(params: URLSearchParams): MatrixCell | null {

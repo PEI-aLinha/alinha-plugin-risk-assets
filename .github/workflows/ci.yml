@@ -14,13 +14,13 @@ permissions:
 
 jobs:
   ci:
-    # Coordinated change with alinha#353 (assistant organization context): back to main, in uses: too, once it merges.
-    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@feat/350-assistant-history
+    # Coordinated change with alinha#360 (docs/rbac.md and the risk contract): back to main, in uses: too, once it merges.
+    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@feat/19-risk-status-review-residual
     with:
       plugin-path: plugins/feature/risk-assets
       gradle-project: risk-assets
       npm-package: "@alinha/plugin-risk-assets"
-      main-ref: feat/350-assistant-history
+      main-ref: feat/19-risk-status-review-residual
     secrets:
       ALINHA_READ_TOKEN: ${{ secrets.ALINHA_READ_TOKEN }}   # private repos only
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

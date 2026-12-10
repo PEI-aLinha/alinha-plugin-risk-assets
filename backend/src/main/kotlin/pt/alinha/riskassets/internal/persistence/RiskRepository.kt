@@ -3,6 +3,7 @@ package pt.alinha.riskassets.internal.persistence
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.repository.Repository
+import pt.alinha.riskassets.internal.domain.RiskStatus
 import pt.alinha.riskassets.internal.domain.RiskTreatment
 import java.util.UUID
 
@@ -16,6 +17,9 @@ interface RiskRepository : Repository<RiskEntity, UUID> {
     fun findOneById(id: UUID): RiskEntity?
 
     fun findAllBy(pageable: Pageable): Page<RiskEntity>
+
+    /** The register without the risks in [status] (archived ones are hidden by default). */
+    fun findAllByStatusNot(status: RiskStatus, pageable: Pageable): Page<RiskEntity>
 
     /** The risks that point at an asset, to clear the link before the asset is deleted. */
     fun findAllByAssetId(assetId: UUID): List<RiskEntity>

@@ -6,6 +6,8 @@ export type RiskInput = components['schemas']['RiskInput']
 export type RiskUpdate = components['schemas']['RiskUpdate']
 export type RiskMatrixConfig = components['schemas']['RiskMatrix']
 export type RiskTreatment = components['schemas']['RiskTreatment']
+export type RiskStatus = components['schemas']['RiskStatus']
+export type RiskReviewMonths = components['schemas']['RiskReviewMonths']
 export type RiskOwner = components['schemas']['RiskOwner']
 export type Asset = components['schemas']['Asset']
 export type AssetPage = components['schemas']['AssetPage']
@@ -49,6 +51,25 @@ export const ASSET_TYPE_LABEL: Record<AssetType, string> = {
   'ot-system': 'Sistema industrial',
   other: 'Outro',
 }
+
+/** Where a risk is in its life (risk-assets#19), in the prototype's words. */
+export const STATUS_LABEL: Record<RiskStatus, string> = {
+  open: 'Por tratar',
+  in_treatment: 'Em tratamento',
+  treated: 'Tratado',
+  accepted: 'Aceite',
+  archived: 'Arquivado',
+}
+
+/** "Próxima revisão": how often the risk is reviewed. */
+export const REVIEW_OPTIONS: { value: RiskReviewMonths; label: string }[] = [
+  { value: 3, label: 'Daqui a 3 meses' },
+  { value: 6, label: 'Daqui a 6 meses' },
+  { value: 12, label: 'Daqui a 1 ano' },
+]
+
+/** `2027-04-16` as `16/04/2027`. */
+export const shortDate = (iso: string) => iso.split('-').reverse().join('/')
 
 export const LEVEL_LABEL = { low: 'baixo', medium: 'médio', high: 'alto' } as const
 

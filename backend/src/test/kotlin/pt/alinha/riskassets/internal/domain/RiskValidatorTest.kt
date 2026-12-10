@@ -181,4 +181,39 @@ class RiskValidatorTest {
 
         assertThat(risk.proposedActions).containsExactly("Ativar MFA")
     }
+
+    @Test
+    fun `keeps the description, the review period and the residual risk`() {
+        val risk = (RiskValidator.validate(
+            valid.copy(description = "  Cópias no mesmo disco  ", reviewMonths = 6, residualLikelihood = 1, residualImpact = 2),
+            matrix,
+        ) as Validation.Valid).value
+        assertThat(risk.description).isEqualTo("Cópias no mesmo disco")
+        assertThat(risk.reviewMonths).isEqualTo(6)
+        assertThat(risk.residualScore).isEqualTo(2)
+    }
+
+    @Test
+    fun `refuses a long description and a review period not offered`() {
+        assertThat(errorsOf(valid.copy(description = "x".repeat(2001)))).containsExactly("description")
+        assertThat(errorsOf(valid.copy(reviewMonths = 4))).containsExactly("reviewMonths")
+    }
+
+    @Test
+    fun `the residual risk needs both values, on the scale, and never above the current risk`() {
+        assertThat(errorsOf(valid.copy(residualLikelihood = 1))).containsExactly("residualLikelihood")
+        assertThat(errorsOf(valid.copy(residualImpact = 1))).containsExactly("residualLikelihood")
+        assertThat(errorsOf(valid.copy(residualLikelihood = 9, residualImpact = 1))).containsExactly("residualLikelihood")
+        val above = RiskValidator.validate(valid.copy(residualLikelihood = 3, residualImpact = 3), matrix) as Validation.Invalid
+        assertThat(above.errors.single().message).startsWith("O risco residual não pode ser maior")
+        assertThat(RiskValidator.validate(valid.copy(residualLikelihood = 3, residualImpact = 2), matrix))
+            .isInstanceOf(Validation.Valid::class.java)
+    }
+
+    @Test
+    fun `a residual value saved under an older scale may be sent back unchanged`() {
+        val stored = RiskData(null, "Ransomware", null, 9, 4, null, null, residualLikelihood = 9, residualImpact = 1)
+        val input = valid.copy(likelihood = 9, impact = 4, residualLikelihood = 9, residualImpact = 1)
+        assertThat(RiskValidator.validate(input, matrix, stored = stored)).isInstanceOf(Validation.Valid::class.java)
+    }
 }

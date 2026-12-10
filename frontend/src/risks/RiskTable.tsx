@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Avatar, Badge, DataTable, RiskBadge, initialsOf, type ColumnDef } from '@alinha/ui'
-import { clientTitle, TREATMENT_LABEL, type Risk } from './types'
+import { clientTitle, shortDate, STATUS_LABEL, TREATMENT_LABEL, type Risk } from './types'
 
 export interface RiskNames {
   asset: (risk: Risk) => string
@@ -33,6 +33,18 @@ const clientTreatment = (r: Risk) => (
   </span>
 )
 
+/** The status, and when the risk is next reviewed; "Revisão atrasada" once that date has passed. */
+export function StatusCell({ risk }: { risk: Risk }) {
+  return (
+    <div>
+      <p className="text-xs text-ink-soft">{STATUS_LABEL[risk.status]}</p>
+      {risk.reviewOverdue
+        ? <p className="text-xs font-bold text-danger">Revisão atrasada</p>
+        : risk.nextReviewAt && risk.status !== 'archived' && <p className="text-xs text-muted">Rever a {shortDate(risk.nextReviewAt)}</p>}
+    </div>
+  )
+}
+
 function Person({ name }: { name: string | null }) {
   if (!name) return <span className="text-muted">—</span>
   return (
@@ -59,16 +71,22 @@ export function RiskTable({ risks, names, highlightId, onOpen, forClient = false
     id: 'level', header: 'Nível', enableSorting: false, meta: { width: 120 },
     cell: ({ row }) => <RiskBadge level={row.original.level} />,
   }
+  const status: ColumnDef<Risk> = {
+    id: 'status', header: 'Estado', enableSorting: false, meta: { width: 140 },
+    cell: ({ row }) => <StatusCell risk={row.original} />,
+  }
   const columns: ColumnDef<Risk>[] = forClient
     ? [
         level,
         { id: 'risk', header: 'O que pode acontecer', enableSorting: false, cell: ({ row }) => riskCell(row.original) },
         { id: 'treatment', header: 'O que está a ser feito', enableSorting: false, meta: { width: 260 }, cell: ({ row }) => clientTreatment(row.original) },
+        status,
       ]
     : [
         level,
         { id: 'risk', header: 'Risco', enableSorting: false, cell: ({ row }) => riskCell(row.original) },
         { id: 'treatment', header: 'Tratamento', enableSorting: false, meta: { width: 140 }, cell: ({ row }) => treatment(row.original) },
+        status,
         {
           // The one column that sorts (prototype): to find the risks that still need actions.
           id: 'actions', header: 'Ações ligadas', accessorFn: (r) => r.actionIds.length, sortDescFirst: true,
@@ -92,6 +110,7 @@ export function RiskTable({ risks, names, highlightId, onOpen, forClient = false
               {r.treatment ? TREATMENT_LABEL[r.treatment] : 'Sem tratamento'}
               {r.actionIds.length > 0 && ` · ${actionCount(r.actionIds.length)}`}
             </p>
+            <StatusCell risk={r} />
           </div>
           <RiskBadge level={r.level} />
         </div>

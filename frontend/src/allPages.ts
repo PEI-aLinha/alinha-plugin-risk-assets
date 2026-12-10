@@ -9,7 +9,8 @@ type Page<T> = { items: T[]; total: number }
 export async function allPages<T>(api: ReturnType<typeof useHost>['api'], path: string, signal: AbortSignal): Promise<T[]> {
   const items: T[] = []
   for (let page = 0; ; page++) {
-    const result = await api<Page<T>>(`${path}?page=${page}&pageSize=${PAGE_SIZE}`, { signal })
+    const separator = path.includes('?') ? '&' : '?'
+    const result = await api<Page<T>>(`${path}${separator}page=${page}&pageSize=${PAGE_SIZE}`, { signal })
     items.push(...result.items)
     if (result.items.length === 0 || items.length >= result.total) return items
   }

@@ -22,6 +22,14 @@ data class RiskInput(
     val proposedActions: List<String>? = null,
     /** The framework whose current roadmap gets [proposedActions] (one roadmap per framework); null is the default. */
     val roadmapFramework: String? = null,
+    /** What can happen and why, for the technical team (risk-assets#19). */
+    val description: String? = null,
+    /** How often the risk is reviewed, in months: 3, 6 or 12; null without a review date. */
+    val reviewMonths: Int? = null,
+    /** Likelihood expected after the treatment; sent together with [residualImpact] or not at all. */
+    val residualLikelihood: Int? = null,
+    /** Impact expected after the treatment. */
+    val residualImpact: Int? = null,
 )
 
 /** A valid risk: trimmed text, values of the matrix's scales. */
@@ -43,8 +51,16 @@ data class RiskData(
     val proposedActions: List<String> = emptyList(),
     /** The framework whose roadmap gets [proposedActions]; null is the default roadmap. Never stored either. */
     val roadmapFramework: String? = null,
+    /** Technical description of the risk, for the technical team. */
+    val description: String? = null,
+    /** Review period in months (one of [REVIEW_MONTHS]), or null. */
+    val reviewMonths: Int? = null,
+    /** The residual risk, expected after the treatment: both set or both null, never above [score]. */
+    val residualLikelihood: Int? = null,
+    val residualImpact: Int? = null,
 ) {
     val score: Int get() = likelihood * impact
+    val residualScore: Int? get() = residualLikelihood?.let { l -> residualImpact?.let { l * it } }
 }
 
 /** Minimums as in the prototype; a text saved before them stays valid while it is not changed. */
@@ -61,6 +77,9 @@ const val PROPOSED_ACTION_MAX = 1000
 /** A catalogue id such as `nis2-qnrcs` or `soc-cmm` (the folder name under `frameworks/`). */
 private val FRAMEWORK_ID = Regex("^[a-z0-9]+(-[a-z0-9]+)*$")
 private const val FRAMEWORK_ID_MAX = 100
+const val DESCRIPTION_MAX = 2000
+/** The review periods offered by the form ("Próxima revisão"). */
+val REVIEW_MONTHS = setOf(3, 6, 12)
 
 object RiskValidator {
     /**
@@ -154,14 +173,45 @@ object RiskValidator {
                 errors += FieldError("actionIds", "Ligue no máximo $LINKED_ACTIONS_MAX ações.")
         }
 
+        val description = input.description?.trim()?.ifEmpty { null }
+        if (description != null && description.length > DESCRIPTION_MAX) {
+            errors += FieldError("description", "Use no máximo $DESCRIPTION_MAX caracteres.")
+        }
+        if (input.reviewMonths != null && input.reviewMonths !in REVIEW_MONTHS) {
+            errors += FieldError("reviewMonths", "Escolha rever daqui a 3, 6 ou 12 meses.")
+        }
+        errors += residualErrors(input, matrix, stored)
+
         if (errors.isNotEmpty()) return Validation.Invalid(errors)
         return Validation.Valid(
             RiskData(
                 input.assetId, threat, vulnerability, input.likelihood!!, input.impact!!, treatment, input.ownerId,
                 justification, plainLanguage, actionIds, proposed, roadmapFramework,
+                description, input.reviewMonths, input.residualLikelihood, input.residualImpact,
             ),
         )
     }
 
+    /** Both residual values or neither, on the scale (or kept as stored), and never above the current score. */
+    private fun residualErrors(input: RiskInput, matrix: RiskMatrix, stored: RiskData?): List<FieldError> {
+        val likelihood = input.residualLikelihood
+        val impact = input.residualImpact
+        if (likelihood == null && impact == null) return emptyList()
+        if (likelihood == null || impact == null) {
+            return listOf(FieldError("residualLikelihood", "Indique a probabilidade e o impacto previstos depois do tratamento."))
+        }
+        val offScale = (!matrix.isLikelihood(likelihood) && likelihood != stored?.residualLikelihood) ||
+            (!matrix.isImpact(impact) && impact != stored?.residualImpact)
+        if (offScale) return listOf(FieldError("residualLikelihood", NOT_ON_SCALE))
+        val current = input.likelihood?.let { l -> input.impact?.let { l * it } } ?: return emptyList()
+        return if (likelihood * impact > current) {
+            listOf(FieldError("residualLikelihood", RESIDUAL_ABOVE_CURRENT))
+        } else {
+            emptyList()
+        }
+    }
+
     private const val NOT_ON_SCALE = "Escolha um dos valores da escala."
+    private const val RESIDUAL_ABOVE_CURRENT =
+        "O risco residual não pode ser maior do que o risco atual: o tratamento só o mantém ou reduz."
 }
