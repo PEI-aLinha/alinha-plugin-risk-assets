@@ -14,11 +14,8 @@ permissions:
 
 jobs:
   ci:
-    # Coordinated with the main repo's fix/319-audit-visibility (core.audit.AuditVisibility): back to @main and no
-    # main-ref once that is merged.
-    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@fix/319-audit-visibility
+    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@main
     with:
-      main-ref: fix/319-audit-visibility
       plugin-path: plugins/feature/risk-assets
       gradle-project: risk-assets
       npm-package: "@alinha/plugin-risk-assets"
