@@ -3,6 +3,7 @@ package pt.alinha.riskassets.internal.web
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
@@ -18,6 +19,7 @@ import pt.alinha.riskassets.internal.AssetPage
 import pt.alinha.riskassets.internal.AssetView
 import pt.alinha.riskassets.internal.InvalidQueryException
 import pt.alinha.riskassets.internal.domain.AssetInput
+import pt.alinha.riskassets.internal.domain.AssetPatch
 import pt.alinha.riskassets.internal.domain.AssetType
 import pt.alinha.riskassets.internal.domain.Criticality
 import java.util.UUID
@@ -69,6 +71,11 @@ class AssetController(private val inventory: AssetInventory) {
     @PutMapping("/{assetId}")
     fun update(@PathVariable("assetId") assetId: UUID, @RequestBody body: AssetUpdate): AssetView =
         inventory.update(assetId, body.toInput(), body.version)
+
+    @RequiresPermission("asset", "edit")
+    @PatchMapping("/{assetId}")
+    fun patch(@PathVariable("assetId") assetId: UUID, @RequestBody body: AssetPatch): AssetView =
+        inventory.patch(assetId, body)
 
     @RequiresPermission("asset", "delete")
     @DeleteMapping("/{assetId}")

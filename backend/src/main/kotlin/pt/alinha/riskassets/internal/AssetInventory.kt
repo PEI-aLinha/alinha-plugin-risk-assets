@@ -13,6 +13,7 @@ import pt.alinha.core.tenant.TenantContext
 import pt.alinha.riskassets.events.AssetRegistered
 import pt.alinha.riskassets.internal.domain.AssetData
 import pt.alinha.riskassets.internal.domain.AssetInput
+import pt.alinha.riskassets.internal.domain.AssetPatch
 import pt.alinha.riskassets.internal.domain.AssetType
 import pt.alinha.riskassets.internal.domain.Criticality
 import pt.alinha.riskassets.internal.domain.FieldError
@@ -87,7 +88,22 @@ class AssetInventory(
         )
         val data = validated(input, missing)
         if (version != entity.version) throw StaleVersionException()
-        val changed = entity.update(data, loadServices(data.serviceIds), Instant.now())
+        return change(entity, data, loadServices(data.serviceIds))
+    }
+
+    /**
+     * Changes only what [patch] carries, on the asset as it is now: no `version` to send, and the links to services stay.
+     * A write that gets in between is still a conflict (the entity's version).
+     */
+    @Transactional
+    fun patch(id: UUID, patch: AssetPatch): AssetView {
+        val entity = assets.findOneById(id) ?: throw AssetNotFoundException()
+        if (patch.isEmpty()) throw NothingToChangeException()
+        return change(entity, validated(patch.applyTo(entity.toData())), entity.services.toSet())
+    }
+
+    private fun change(entity: AssetEntity, data: AssetData, services: Set<CriticalServiceEntity>): AssetView {
+        val changed = entity.update(data, services, Instant.now())
         if (changed.isEmpty()) return entity.toView()
         val saved = assets.saveAndFlush(entity)
         audit.record("asset.updated", ASSET_ENTITY_TYPE, saved.id.toString(), mapOf("changed" to changed))
