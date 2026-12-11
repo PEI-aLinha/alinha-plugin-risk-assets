@@ -4,6 +4,7 @@ import org.springframework.beans.factory.ObjectProvider
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import pt.alinha.core.aigateway.AssistantCaller
+import pt.alinha.core.aigateway.AssistantEntity
 import pt.alinha.core.aigateway.AssistantFact
 import pt.alinha.core.aigateway.AssistantParamSpec
 import pt.alinha.core.aigateway.AssistantParamType
@@ -21,6 +22,7 @@ import pt.alinha.riskassets.internal.domain.RiskStatus
 import pt.alinha.riskassets.internal.domain.RiskTreatment
 import pt.alinha.riskassets.internal.persistence.AssetEntity
 import pt.alinha.riskassets.internal.persistence.AssetRepository
+import pt.alinha.riskassets.internal.persistence.CriticalServiceEntity
 import pt.alinha.riskassets.internal.persistence.CriticalServiceRepository
 import pt.alinha.riskassets.internal.persistence.RiskEntity
 import pt.alinha.riskassets.internal.persistence.RiskRepository
@@ -73,13 +75,27 @@ private fun AssetRepository.referenced(value: Any?): AssetEntity? =
     uuidOrNull(value)?.let(::findOneById)
         ?: (value as? String)?.let { name -> findAllByOrderByNameAscIdAsc().singleOrNull { it.name.equals(name, ignoreCase = true) } }
 
-/** The total (so the model knows when there are more) and one fact per item; null when there are none. */
-private fun <T> listing(totalLabel: String, total: Long, items: List<T>, fact: (T) -> AssistantFact): AssistantToolResult? =
+/**
+ * The total (so the model knows when there are more) and one fact per item; null when there are none. [entity] names the
+ * record behind an item, for the actions that change one.
+ */
+private fun <T> listing(
+    totalLabel: String,
+    total: Long,
+    items: List<T>,
+    entity: ((T) -> AssistantEntity)? = null,
+    fact: (T) -> AssistantFact,
+): AssistantToolResult? =
     if (total == 0L) {
         null
     } else {
-        AssistantToolResult(listOf(AssistantFact(totalLabel, total.toString())) + items.map(fact))
+        AssistantToolResult(
+            listOf(AssistantFact(totalLabel, total.toString())) + items.map(fact),
+            entity?.let(items::map).orEmpty(),
+        )
     }
+
+private fun assetEntity(id: UUID, name: String) = AssistantEntity(ASSET_ENTITY_TYPE, id.toString(), name)
 
 /** An asset in one fact, with its id for `get_asset`. Never the owner, which may be a person's name. */
 private fun assetFact(id: UUID, name: String, type: AssetType, criticality: Criticality, services: Int) = AssistantFact(
@@ -109,7 +125,7 @@ class ListAssetsTool(private val inventory: AssetInventory, private val tenants:
         if (!caller.can(ASSET_READ) || !isCurrentTenant(tenants, caller)) return null
         val filter = AssetFilter(type = (args["type"] as String?)?.let(AssetType::fromJson), criticality = args.criticality())
         val page = inventory.list(0, args.limit(), filter)
-        return listing("Ativos encontrados", page.total, page.items) {
+        return listing("Ativos encontrados", page.total, page.items, { assetEntity(it.id, it.name) }) {
             assetFact(it.id, it.name, it.type, it.criticality, it.serviceIds.size)
         }
     }
@@ -149,7 +165,8 @@ class GetAssetTool(
             null
         }
         val summary = assetFact(asset.id, asset.name, asset.type, asset.criticality, asset.services.size)
-        return AssistantToolResult(listOfNotNull(summary, description, services, highestRisk(caller, asset.id)))
+        val facts = listOfNotNull(summary, description, services, highestRisk(caller, asset.id))
+        return AssistantToolResult(facts, listOf(assetEntity(asset.id, asset.name)))
     }
 
     private fun highestRisk(caller: AssistantCaller, assetId: UUID): AssistantFact? {
@@ -180,7 +197,8 @@ class ListCriticalServicesTool(
         if (!caller.can(SERVICE_READ) || !isCurrentTenant(tenants, caller)) return null
         val criticality = args.criticality()
         val found = services.findAllByOrderByNameAscIdAsc().filter { criticality == null || it.criticality == criticality }
-        return listing("Serviços críticos encontrados", found.size.toLong(), found.take(args.limit())) {
+        val entity = { it: CriticalServiceEntity -> AssistantEntity(SERVICE_ENTITY_TYPE, it.id.toString(), it.name) }
+        return listing("Serviços críticos encontrados", found.size.toLong(), found.take(args.limit()), entity) {
             AssistantFact(it.name, "criticidade: ${CRITICALITY_LABEL.getValue(it.criticality)}")
         }
     }
@@ -224,7 +242,7 @@ class ListRisksTool(
         }
         val found = candidates.filter { matches(it, args) }
             .sortedWith(compareByDescending<RiskEntity> { it.score }.thenByDescending { it.updatedAt })
-        return listing("Riscos encontrados", found.size.toLong(), found.take(args.limit()), ::riskFact)
+        return listing("Riscos encontrados", found.size.toLong(), found.take(args.limit()), fact = ::riskFact)
     }
 
     private fun matches(risk: RiskEntity, args: Map<String, Any?>): Boolean =

@@ -3,6 +3,7 @@ package pt.alinha.riskassets.internal.web
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
@@ -16,6 +17,7 @@ import pt.alinha.riskassets.internal.CriticalServiceCatalog
 import pt.alinha.riskassets.internal.CriticalServicePage
 import pt.alinha.riskassets.internal.CriticalServiceView
 import pt.alinha.riskassets.internal.domain.CriticalServiceInput
+import pt.alinha.riskassets.internal.domain.CriticalServicePatch
 import pt.alinha.riskassets.internal.domain.Criticality
 import java.util.UUID
 
@@ -56,6 +58,11 @@ class CriticalServiceController(private val catalog: CriticalServiceCatalog) {
         @PathVariable("serviceId") serviceId: UUID,
         @RequestBody body: CriticalServiceUpdate,
     ): CriticalServiceView = catalog.update(serviceId, body.toInput(), body.version)
+
+    @RequiresPermission("critical-service", "edit")
+    @PatchMapping("/{serviceId}")
+    fun patch(@PathVariable("serviceId") serviceId: UUID, @RequestBody body: CriticalServicePatch): CriticalServiceView =
+        catalog.patch(serviceId, body)
 
     @RequiresPermission("critical-service", "delete")
     @DeleteMapping("/{serviceId}")

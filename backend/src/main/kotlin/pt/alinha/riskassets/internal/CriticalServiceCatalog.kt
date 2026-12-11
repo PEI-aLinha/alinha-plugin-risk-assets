@@ -7,6 +7,7 @@ import org.springframework.transaction.annotation.Transactional
 import pt.alinha.core.audit.AuditTrail
 import pt.alinha.riskassets.internal.domain.CriticalServiceData
 import pt.alinha.riskassets.internal.domain.CriticalServiceInput
+import pt.alinha.riskassets.internal.domain.CriticalServicePatch
 import pt.alinha.riskassets.internal.domain.FieldError
 import pt.alinha.riskassets.internal.domain.InventoryValidator
 import pt.alinha.riskassets.internal.domain.Validation
@@ -58,6 +59,18 @@ class CriticalServiceCatalog(
         }
         val data = validated(input, missingVersion)
         if (version != entity.version) throw StaleVersionException()
+        return change(entity, data)
+    }
+
+    /** Changes only what [patch] carries, on the service as it is now (see [AssetInventory.patch]). */
+    @Transactional
+    fun patch(id: UUID, patch: CriticalServicePatch): CriticalServiceView {
+        val entity = services.findOneById(id) ?: throw CriticalServiceNotFoundException()
+        if (patch.isEmpty()) throw NothingToChangeException()
+        return change(entity, validated(patch.applyTo(entity.toData())))
+    }
+
+    private fun change(entity: CriticalServiceEntity, data: CriticalServiceData): CriticalServiceView {
         val changed = entity.update(data, Instant.now())
         if (changed.isEmpty()) return entity.toView()
         val saved = save(entity)

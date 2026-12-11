@@ -41,6 +41,36 @@ data class AssetData(
     val serviceIds: Set<UUID>,
 )
 
+/** A partial change of an asset's descriptive attributes: what is absent or blank stays as it is. */
+data class AssetPatch(
+    val criticality: Criticality? = null,
+    val type: AssetType? = null,
+    val description: String? = null,
+) {
+    fun isEmpty() = criticality == null && type == null && !InventoryValidator.hasText(description)
+
+    fun applyTo(current: AssetData) = AssetInput(
+        name = current.name,
+        description = description?.takeIf(InventoryValidator::hasText) ?: current.description,
+        owner = current.owner,
+        criticality = criticality ?: current.criticality,
+        type = type ?: current.type,
+        serviceIds = current.serviceIds.toList(),
+    )
+}
+
+/** [AssetPatch] for a critical service. */
+data class CriticalServicePatch(val criticality: Criticality? = null, val description: String? = null) {
+    fun isEmpty() = criticality == null && !InventoryValidator.hasText(description)
+
+    fun applyTo(current: CriticalServiceData) = CriticalServiceInput(
+        name = current.name,
+        description = description?.takeIf(InventoryValidator::hasText) ?: current.description,
+        owner = current.owner,
+        criticality = criticality ?: current.criticality,
+    )
+}
+
 private val CONTROL_OR_SPACE = Regex("""[\p{Cc}\s]+""")
 private val CONTROL_BUT_NEWLINE = Regex("""[\p{Cc}&&[^\n]]""")
 
@@ -75,6 +105,9 @@ object InventoryValidator {
             AssetData(common.name!!, input.type!!, common.description, common.owner!!, common.criticality!!, serviceIds.toSet()),
         )
     }
+
+    /** Whether a multi-line text still says something once normalised. */
+    fun hasText(raw: String?): Boolean = raw.multiLine().isNotEmpty()
 
     private class Common(val name: String?, val description: String?, val owner: String?, val criticality: Criticality?)
 

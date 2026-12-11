@@ -14,3 +14,6 @@ class ServiceNameTakenException : RuntimeException("Critical service name alread
 
 /** A bad query parameter (`page`, `pageSize` or a malformed filter); [field] names it. */
 class InvalidQueryException(val field: String) : RuntimeException("Invalid query parameter $field")
+
+/** A partial update that carries nothing the endpoint changes. */
+class NothingToChangeException : RuntimeException()
