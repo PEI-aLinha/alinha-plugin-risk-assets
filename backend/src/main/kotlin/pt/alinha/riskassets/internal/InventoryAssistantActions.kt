@@ -10,7 +10,9 @@ import pt.alinha.core.aigateway.AssistantPermissionSpec
 import pt.alinha.core.aigateway.AssistantRequestSpec
 import pt.alinha.riskassets.internal.domain.AssetType
 import pt.alinha.riskassets.internal.domain.Criticality
+import pt.alinha.riskassets.internal.domain.DESCRIPTION_MAX
 import pt.alinha.riskassets.internal.domain.InventoryLimits
+import pt.alinha.riskassets.internal.domain.THREAT_MAX
 
 private const val REFERENCE_MAX = 200
 
@@ -28,8 +30,9 @@ private val DESCRIPTION = AssistantParamSpec(
 )
 
 /**
- * The edits the assistant may propose on the inventory (core ADR 0023, amendment): descriptive attributes only, through
- * the partial updates, with the endpoints' own permissions. Never a name, an owner or the links to services.
+ * What the assistant may propose on the inventory (core ADR 0023, amendment): edits of descriptive attributes only,
+ * through the partial updates, and a new risk on an asset through the register's own endpoint, each with that endpoint's
+ * permission. Never a name, an owner or the links to services; a risk's level is computed, never chosen.
  */
 @Component
 class InventoryAssistantActions : AssistantActionProvider {
@@ -74,6 +77,41 @@ class InventoryAssistantActions : AssistantActionProvider {
                 DESCRIPTION,
             ),
             summary = "Alterar o serviço crítico «{serviceId}».",
+        ),
+        AssistantActionSpec(
+            id = "create-asset-risk",
+            kind = AssistantActionKind.WRITE,
+            label = "Registar um risco num ativo",
+            description = "Records a new risk about an asset that already exists, in the risk register (consultant only). " +
+                "The level is computed by the platform, never chosen.",
+            // The register's endpoint (POST /risks) takes the asset in its body, so no new endpoint is needed. The scale is
+            // the organization's (3 steps by default, 5 for some frameworks): the endpoint refuses a step it does not have.
+            permission = AssistantPermissionSpec("risk", "edit"),
+            request = AssistantRequestSpec("POST", "/risk-assets/risks"),
+            params = listOf(
+                AssistantParamSpec(
+                    "assetId", AssistantParamType.STRING, required = true, label = "Ativo", maxLength = REFERENCE_MAX,
+                    entity = ASSET_ENTITY_TYPE,
+                    description = "Id of the asset the risk is about. Look it up with list_assets or get_asset first.",
+                ),
+                AssistantParamSpec(
+                    "threat", AssistantParamType.STRING, required = true, label = "Ameaça", maxLength = THREAT_MAX,
+                    description = "The threat, in a short sentence (5 to $THREAT_MAX characters).",
+                ),
+                AssistantParamSpec(
+                    "description", AssistantParamType.STRING, label = "Descrição", maxLength = DESCRIPTION_MAX,
+                    description = "Optional: what can happen and why.",
+                ),
+                AssistantParamSpec(
+                    "likelihood", AssistantParamType.INTEGER, required = true, label = "Probabilidade (1 a 5)",
+                    minimum = 1, maximum = 5, description = "Likelihood, 1 (rare) to 5 (almost certain).",
+                ),
+                AssistantParamSpec(
+                    "impact", AssistantParamType.INTEGER, required = true, label = "Impacto (1 a 5)",
+                    minimum = 1, maximum = 5, description = "Impact, 1 (minor) to 5 (severe).",
+                ),
+            ),
+            summary = "Registar o risco «{threat}» no ativo «{assetId}» (probabilidade {likelihood}, impacto {impact}).",
         ),
     )
 }
