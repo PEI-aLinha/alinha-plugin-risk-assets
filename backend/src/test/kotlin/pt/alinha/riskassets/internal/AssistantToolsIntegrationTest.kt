@@ -221,6 +221,18 @@ class AssistantToolsIntegrationTest {
     }
 
     @Test
+    fun `an asset can be named instead of its id, when only one has that name`() {
+        val asset = mvc.createAsset(bearer("responsible", tenantA))
+        registerRisk(tenantA, "Falha de energia", 2, 2, assetId = asset)
+
+        assertThat(call("get_asset", mapOf("assetId" to "servidor erp"))!!.value("Servidor ERP")).startsWith("id: $asset")
+        assertThat(call("list_risks", mapOf("assetId" to "Servidor ERP"), granted = arrayOf("risk:read"))).isNotNull()
+
+        mvc.createAsset(bearer("responsible", tenantA))
+        assertThat(call("get_asset", mapOf("assetId" to "Servidor ERP"))).isNull()
+    }
+
+    @Test
     fun `list_critical_services filters by criticality`() {
         val token = bearer("responsible", tenantA)
         mvc.createService(token, name = "Faturação", criticality = "high")

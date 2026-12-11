@@ -19,6 +19,7 @@ import pt.alinha.riskassets.internal.domain.RiskLevel
 import pt.alinha.riskassets.internal.domain.RiskMatrix
 import pt.alinha.riskassets.internal.domain.RiskStatus
 import pt.alinha.riskassets.internal.domain.RiskTreatment
+import pt.alinha.riskassets.internal.persistence.AssetEntity
 import pt.alinha.riskassets.internal.persistence.AssetRepository
 import pt.alinha.riskassets.internal.persistence.CriticalServiceRepository
 import pt.alinha.riskassets.internal.persistence.RiskEntity
@@ -28,7 +29,7 @@ import java.util.UUID
 /** Most items a list tool gives; with the total, within the core's facts per result. */
 internal const val ASSISTANT_TOOL_MAX_ITEMS = 20
 private const val ASSISTANT_DESCRIPTION_MAX = 300
-private const val UUID_LENGTH = 36
+private const val ASSET_REFERENCE_MAX = 200
 
 private val STATUS_LABEL = mapOf(
     RiskStatus.OPEN to "aberto",
@@ -57,7 +58,7 @@ private val LIMIT_PARAM = AssistantParamSpec(
 )
 
 private fun assetIdParam(description: String, required: Boolean = false) = AssistantParamSpec(
-    "assetId", AssistantParamType.STRING, required = required, description = description, maxLength = UUID_LENGTH,
+    "assetId", AssistantParamType.STRING, required = required, description = description, maxLength = ASSET_REFERENCE_MAX,
 )
 
 private fun Map<String, Any?>.criticality() = (this["criticality"] as String?)?.let(Criticality::fromJson)
@@ -66,6 +67,11 @@ private fun Map<String, Any?>.limit() = this["limit"] as Int? ?: ASSISTANT_TOOL_
 
 private fun uuidOrNull(value: Any?): UUID? =
     (value as? String)?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+
+/** The asset by id, or by its name when exactly one has it: models often pass the name the person wrote. */
+private fun AssetRepository.referenced(value: Any?): AssetEntity? =
+    uuidOrNull(value)?.let(::findOneById)
+        ?: (value as? String)?.let { name -> findAllByOrderByNameAscIdAsc().singleOrNull { it.name.equals(name, ignoreCase = true) } }
 
 /** The total (so the model knows when there are more) and one fact per item; null when there are none. */
 private fun <T> listing(totalLabel: String, total: Long, items: List<T>, fact: (T) -> AssistantFact): AssistantToolResult? =
@@ -125,16 +131,16 @@ class GetAssetTool(
         name = "get_asset",
         label = "Ativo",
         description = "Details of one asset: type, criticality, description, the critical services it supports and its " +
-            "highest risk level. Take the id from list_assets.",
+            "highest risk level. Take the id from list_assets, or give the asset's exact name.",
         permission = ASSET_READ,
-        params = listOf(assetIdParam("The asset's id.", required = true)),
+        params = listOf(assetIdParam("The asset's id or exact name.", required = true)),
     )
 
     @Transactional(readOnly = true)
     override fun call(caller: AssistantCaller, args: Map<String, Any?>): AssistantToolResult? {
         if (!caller.can(ASSET_READ) || !isCurrentTenant(tenants, caller)) return null
         // Not AssetInventory.get: its exception would mark the tool's transaction as rollback-only.
-        val asset = uuidOrNull(args["assetId"])?.let(assets::findOneById) ?: return null
+        val asset = assets.referenced(args["assetId"]) ?: return null
         val description = asset.description?.let { AssistantFact("Descrição", it.take(ASSISTANT_DESCRIPTION_MAX)) }
         val services = if (caller.can(SERVICE_READ)) {
             val names = asset.services.map { it.name }.sorted().joinToString().ifEmpty { "nenhum" }
@@ -187,6 +193,7 @@ class ListCriticalServicesTool(
 @Component
 class ListRisksTool(
     private val risks: RiskRepository,
+    private val assets: AssetRepository,
     private val matrix: RiskMatrix,
     private val tenants: TenantContext,
     private val roadmap: ObjectProvider<RoadmapActions>,
@@ -200,7 +207,7 @@ class ListRisksTool(
         params = listOf(
             enumParam("level", "Only risks of this level.", RiskLevel.entries.map { it.name.lowercase() }),
             enumParam("treatment", "Only risks with this treatment.", RiskTreatment.entries.map { it.name.lowercase() }),
-            assetIdParam("Only risks of this asset; take the id from list_assets."),
+            assetIdParam("Only risks of this asset; the id from list_assets or the exact name."),
             LIMIT_PARAM,
         ),
     )
@@ -209,11 +216,11 @@ class ListRisksTool(
     override fun call(caller: AssistantCaller, args: Map<String, Any?>): AssistantToolResult? {
         if (!caller.can(RISK_READ) || !isCurrentTenant(tenants, caller)) return null
         if (!isRegisterReleased(caller, roadmap)) return AssistantToolResult(listOf(UNRELEASED_REGISTER))
-        // A malformed id finds nothing: dropping the filter would answer another question.
+        // An unknown asset finds nothing: dropping the filter would answer another question.
         val candidates = if (args["assetId"] == null) {
             risks.findAllByOrderByIdAsc()
         } else {
-            uuidOrNull(args["assetId"])?.let(risks::findAllByAssetId) ?: return null
+            assets.referenced(args["assetId"])?.let { risks.findAllByAssetId(it.id) } ?: return null
         }
         val found = candidates.filter { matches(it, args) }
             .sortedWith(compareByDescending<RiskEntity> { it.score }.thenByDescending { it.updatedAt })
