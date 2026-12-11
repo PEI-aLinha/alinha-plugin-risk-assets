@@ -14,8 +14,11 @@ permissions:
 
 jobs:
   ci:
-    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@main
+    # Coordinated with the main repo's feat/agent-core (core.aigateway.AssistantTool): back to @main and no
+    # main-ref once that is merged.
+    uses: PEI-aLinha/alinha/.github/workflows/plugin-ci.yml@feat/agent-core
     with:
+      main-ref: feat/agent-core
       plugin-path: plugins/feature/risk-assets
       gradle-project: risk-assets
       npm-package: "@alinha/plugin-risk-assets"
