@@ -21,15 +21,15 @@ import pt.alinha.riskassets.internal.persistence.RiskRepository
 /** Assets or risks listed one per fact: with the totals, well within [AssistantContextSection.MAX_FACTS]. */
 internal const val ASSISTANT_MAX_ITEMS = 10
 
-private val CRITICALITY_LABEL = mapOf(Criticality.HIGH to "alta", Criticality.MEDIUM to "média", Criticality.LOW to "baixa")
-private val LEVEL_LABEL = mapOf(RiskLevel.HIGH to "alto", RiskLevel.MEDIUM to "médio", RiskLevel.LOW to "baixo")
-private val TREATMENT_LABEL = mapOf(
+internal val CRITICALITY_LABEL = mapOf(Criticality.HIGH to "alta", Criticality.MEDIUM to "média", Criticality.LOW to "baixa")
+internal val LEVEL_LABEL = mapOf(RiskLevel.HIGH to "alto", RiskLevel.MEDIUM to "médio", RiskLevel.LOW to "baixo")
+internal val TREATMENT_LABEL = mapOf(
     RiskTreatment.MITIGATE to "mitigar",
     RiskTreatment.ACCEPT to "aceitar",
     RiskTreatment.TRANSFER to "transferir",
     RiskTreatment.AVOID to "evitar",
 )
-private val TYPE_LABEL = mapOf(
+internal val TYPE_LABEL = mapOf(
     AssetType.SERVER to "servidor",
     AssetType.NETWORK to "rede",
     AssetType.APPLICATION to "aplicação",
@@ -58,8 +58,12 @@ internal fun riskLabel(plainLanguage: String?, threat: String?): String =
  * The repositories see the request's tenant (Hibernate's tenant filter). A caller for another tenant gets nothing,
  * so the section can never mix organizations.
  */
-private fun isCurrentTenant(tenants: TenantContext, caller: AssistantCaller) =
+internal fun isCurrentTenant(tenants: TenantContext, caller: AssistantCaller) =
     runCatching { tenants.current() }.getOrNull() == caller.tenant
+
+/** The register's release rule (alinha#240) for the assistant: a client sees it once the roadmap is validated. */
+internal fun isRegisterReleased(caller: AssistantCaller, roadmap: ObjectProvider<RoadmapActions>): Boolean =
+    caller.can("risk", "read-draft") || roadmap.getIfAvailable()?.isValidated() == true
 
 /** The inventory for the assistant (ADR 0017): counts by criticality and the most critical assets. No owners. */
 @Component
@@ -106,7 +110,7 @@ class RiskAssistantContext(
     override fun contextFor(caller: AssistantCaller): AssistantContextSection? {
         // Same permission and release rule as GET /api/risk-assets/risks.
         if (!caller.can("risk", "read") || !isCurrentTenant(tenants, caller)) return null
-        if (!caller.can("risk", "read-draft") && roadmap.getIfAvailable()?.isValidated() != true) {
+        if (!isRegisterReleased(caller, roadmap)) {
             return AssistantContextSection(listOf(UNRELEASED_REGISTER))
         }
         val all = risks.findAllByOrderByIdAsc().map { it to matrix.levelOf(it.score) }
