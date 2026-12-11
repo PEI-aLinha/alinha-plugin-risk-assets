@@ -98,4 +98,58 @@ class InventoryAssistantActionsTest {
         assertThat(JsonPath.read<String>(body, "$.criticality")).isEqualTo("low")
         assertThat(JsonPath.read<String>(body, "$.description")).isEqualTo("Ficheiros")
     }
+
+    @Test
+    fun `a risk on a listed asset is proposed with the register's own endpoint and permission`() {
+        val spec = AssistantActions(listOf(provider), everything).all().single { it.id == "create-asset-risk" }
+
+        assertThat(spec.permission!!.resource to spec.permission!!.action).isEqualTo("risk" to "edit")
+        assertThat(spec.request!!.method to spec.request!!.path).isEqualTo("POST" to "/risk-assets/risks")
+        assertThat(spec.params.map { it.name }).containsExactly("assetId", "threat", "description", "likelihood", "impact")
+        assertThat(spec.params.single { it.name == "assetId" }.entity).isEqualTo("asset")
+    }
+
+    @Test
+    fun `the card for a risk on an asset names it, and confirming it registers the risk linked to that asset`() {
+        val asset = mvc.createAsset(responsible, "SRV01")
+        val proposal = mapOf(
+            "actionId" to "create-asset-risk",
+            "params" to mapOf(
+                "assetId" to "SRV01", "threat" to "Ransomware cifra o servidor", "description" to "Sem cópias fora do edifício",
+                "likelihood" to 2, "impact" to 3,
+            ),
+        )
+
+        val card = AssistantActions(listOf(provider), everything)
+            .validate(listOf(proposal), listOf("create-asset-risk"), entities("list_assets")).single()
+
+        assertThat(card.summary).isEqualTo("Registar o risco «Ransomware cifra o servidor» no ativo «SRV01» (probabilidade 2, impacto 3).")
+        assertThat(card.details.first().value).isEqualTo("SRV01")
+        val body = mvc.perform(
+            request(HttpMethod.POST, "/api" + card.request!!.path)
+                .header("Authorization", "Bearer ${bearer("consultant", tenant)}")
+                .header("X-Alinha-Tenant", tenant)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(JsonMapper.builder().build().writeValueAsString(card.request!!.body)),
+        ).andExpect(status().isCreated).andReturn().response.contentAsString
+        assertThat(JsonPath.read<String>(body, "$.assetId")).isEqualTo(asset)
+        assertThat(JsonPath.read<String>(body, "$.threat")).isEqualTo("Ransomware cifra o servidor")
+        assertThat(JsonPath.read<String>(body, "$.description")).isEqualTo("Sem cópias fora do edifício")
+    }
+
+    @Test
+    fun `a client may not confirm it, because the register is edited by the consultant`() {
+        val asset = mvc.createAsset(responsible, "SRV01")
+        val card = AssistantActions(listOf(provider), everything).validate(
+            listOf(mapOf("actionId" to "create-asset-risk", "params" to mapOf("assetId" to asset, "threat" to "Ransomware cifra o servidor", "likelihood" to 2, "impact" to 3))),
+            listOf("create-asset-risk"), entities("list_assets"),
+        ).single()
+
+        mvc.perform(
+            request(HttpMethod.POST, "/api" + card.request!!.path)
+                .header("Authorization", "Bearer $responsible")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(JsonMapper.builder().build().writeValueAsString(card.request!!.body)),
+        ).andExpect(status().isForbidden)
+    }
 }
