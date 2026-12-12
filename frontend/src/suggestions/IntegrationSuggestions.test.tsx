@@ -64,4 +64,78 @@ describe('IntegrationSuggestions', () => {
 
     expect(screen.queryByText('Sugestões a partir das integrações')).not.toBeInTheDocument()
   })
+
+  describe('deciding several at once', () => {
+    const more = (n: number): Suggestion[] => Array.from({ length: n }, (_, i) => ({
+      ...asset, id: `m${i + 1}`, title: `Ativo sugerido ${i + 1}`, source: { provider: 'organization' as const, evidenceId: null },
+    }))
+
+    it('has no selection when there is only one proposal', async () => {
+      const api = fakeApi({ '/risk-assets/suggestions': [asset] })
+      renderWithHost(<IntegrationSuggestions kind="asset" />, { host: { api, can: RESPONSIBLE } })
+
+      await screen.findByText('Repositório acme/web')
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    })
+
+    it('accepts the selected proposals one by one, each through its own endpoint', async () => {
+      const list = more(3)
+      const api = fakeApi({
+        '/risk-assets/suggestions': list,
+        'POST /risk-assets/suggestions/assets/m1/accept': list[0], 'POST /risk-assets/suggestions/assets/m2/accept': list[1],
+      })
+      renderWithHost(<IntegrationSuggestions kind="asset" />, { host: { api, can: RESPONSIBLE } })
+
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'Selecionar Ativo sugerido 1' }))
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar Ativo sugerido 2' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Aceitar selecionadas (2)' }))
+
+      await waitFor(() => expect(api).toHaveBeenCalledWith('/risk-assets/suggestions/assets/m2/accept', { method: 'POST' }))
+      expect(api).toHaveBeenCalledWith('/risk-assets/suggestions/assets/m1/accept', { method: 'POST' })
+      expect(api).not.toHaveBeenCalledWith('/risk-assets/suggestions/assets/m3/accept', { method: 'POST' })
+    })
+
+    it('ignores the selected proposals', async () => {
+      const list = more(2)
+      const api = fakeApi({
+        '/risk-assets/suggestions': list,
+        'POST /risk-assets/suggestions/assets/m1/dismiss': list[0], 'POST /risk-assets/suggestions/assets/m2/dismiss': list[1],
+      })
+      renderWithHost(<IntegrationSuggestions kind="asset" />, { host: { api, can: RESPONSIBLE } })
+
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'Selecionar todas' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Ignorar selecionadas (2)' }))
+
+      await waitFor(() => expect(api).toHaveBeenCalledWith('/risk-assets/suggestions/assets/m2/dismiss', { method: 'POST' }))
+      expect(api).toHaveBeenCalledWith('/risk-assets/suggestions/assets/m1/dismiss', { method: 'POST' })
+    })
+
+    it('keeps the bulk buttons off until something is selected', async () => {
+      const api = fakeApi({ '/risk-assets/suggestions': more(2) })
+      renderWithHost(<IntegrationSuggestions kind="asset" />, { host: { api, can: RESPONSIBLE } })
+
+      await screen.findByText('Ativo sugerido 1')
+      expect(screen.queryByRole('button', { name: /selecionadas/ })).not.toBeInTheDocument()
+    })
+
+    it('says how many could not be decided and keeps those selected, when some fail', async () => {
+      const list = more(2)
+      const api = fakeApi({ '/risk-assets/suggestions': list, 'POST /risk-assets/suggestions/assets/m1/accept': list[0] })
+      renderWithHost(<IntegrationSuggestions kind="asset" />, { host: { api, can: RESPONSIBLE } })
+
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'Selecionar todas' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Aceitar selecionadas (2)' }))
+
+      expect(await screen.findByText(/Não foi possível decidir 1 de 2/)).toBeInTheDocument()
+    })
+
+    it('shows eight proposals per page', async () => {
+      const api = fakeApi({ '/risk-assets/suggestions': more(11) })
+      renderWithHost(<IntegrationSuggestions kind="asset" />, { host: { api, can: RESPONSIBLE } })
+
+      await screen.findByText('Ativo sugerido 1')
+      expect(screen.queryByText('Ativo sugerido 9')).not.toBeInTheDocument()
+      expect(screen.getByText('1–8 de 11')).toBeInTheDocument()
+    })
+  })
 })

@@ -1,7 +1,8 @@
+import { useState } from 'react'
 import type { components } from '@alinha/api-client'
 import { useHost } from '@alinha/plugin-sdk'
-import { Badge, Button, Card, Eyebrow } from '@alinha/ui'
-import { useDecideSuggestion, useSuggestions } from './queries'
+import { Badge, Button, Card, Checkbox, Eyebrow, Pager, usePaged } from '@alinha/ui'
+import { useDecideMany, useDecideSuggestion, useSuggestions } from './queries'
 
 export type Suggestion = components['schemas']['IntegrationSuggestion']
 
@@ -10,6 +11,8 @@ const PROVIDER_LABEL: Record<string, string> = {
   'external-surface': 'Presença na internet',
   organization: 'Perfil da organização',
 }
+
+const SUGGESTIONS_PER_PAGE = 8
 
 /**
  * What the integrations noticed (alinha#17): assets and risks that are only proposed. Nothing enters the inventory or
@@ -20,8 +23,20 @@ export function IntegrationSuggestions({ kind }: { kind: Suggestion['kind'] }) {
   const suggestions = useSuggestions()
   const decide = useDecideSuggestion()
   const allowed = kind === 'asset' ? can('asset', 'create') : can('risk', 'edit')
+  const decideMany = useDecideMany()
   const items = (suggestions.data ?? []).filter((s) => s.kind === kind)
+  const paged = usePaged(items, SUGGESTIONS_PER_PAGE)
+  const [selected, setSelected] = useState<string[]>([])
   if (!allowed || items.length === 0) return null
+
+  // Only what is still proposed can stay selected: an accepted or ignored one is gone from the list.
+  const chosen = items.filter((s) => selected.includes(s.id))
+  const several = items.length > 1
+  const toggle = (id: string) => setSelected(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id])
+  const allSelected = chosen.length === items.length
+  const decideAll = (action: 'accept' | 'dismiss') =>
+    decideMany.mutate({ suggestions: chosen, action }, { onSuccess: (result) => setSelected(result.failed) })
+  const failed = decideMany.data?.failed.length ?? 0
 
   return (
     <Card className="mb-6 p-5">
@@ -29,9 +44,29 @@ export function IntegrationSuggestions({ kind }: { kind: Suggestion['kind'] }) {
       <p className="mt-1 text-[0.8125rem] text-muted">
         Encontrámos isto nas ligações da organização ou com base no seu setor e dimensão. Só entra no registo se o aceitar.
       </p>
+      {several && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 border-b border-line-soft pb-3">
+          <Checkbox label="Selecionar todas" checked={allSelected}
+            onChange={() => setSelected(allSelected ? [] : items.map((s) => s.id))} />
+          {chosen.length > 0 && (
+            <>
+              <Button disabled={decideMany.isPending} loading={decideMany.isPending} onClick={() => decideAll('accept')}>
+                Aceitar selecionadas ({chosen.length})
+              </Button>
+              <Button variant="link" disabled={decideMany.isPending} onClick={() => decideAll('dismiss')}>
+                Ignorar selecionadas ({chosen.length})
+              </Button>
+            </>
+          )}
+        </div>
+      )}
       <ul className="mt-3 divide-y divide-line-soft">
-        {items.map((item) => (
+        {paged.shown.map((item) => (
           <li key={item.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
+            {several && (
+              <input type="checkbox" className="mt-1 size-4 cursor-pointer rounded accent-[var(--color-brand)]"
+                aria-label={`Selecionar ${item.title}`} checked={selected.includes(item.id)} onChange={() => toggle(item.id)} />
+            )}
             <div className="min-w-0 flex-1">
               <p className="font-semibold text-ink">{item.title}</p>
               {(item.threat ?? item.detail) && <p className="text-[0.8125rem] text-ink-soft">{item.threat ?? item.detail}</p>}
@@ -46,6 +81,13 @@ export function IntegrationSuggestions({ kind }: { kind: Suggestion['kind'] }) {
           </li>
         ))}
       </ul>
+      <Pager page={paged.page} pageSize={SUGGESTIONS_PER_PAGE} total={paged.total} onPage={paged.setPage} className="px-0" />
+      {failed > 0 && (
+        <p role="alert" className="mt-2 text-[0.8125rem] font-semibold text-danger">
+          Não foi possível decidir {failed} de {failed + (decideMany.data?.done.length ?? 0)}. Ficam selecionadas para tentar de novo
+          (um risco só pode ser aceite depois do seu ativo).
+        </p>
+      )}
       {decide.isError && (
         <p role="alert" className="mt-2 text-[0.8125rem] font-semibold text-danger">
           Não foi possível concluir. {decide.error.message}

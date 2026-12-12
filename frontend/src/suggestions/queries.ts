@@ -25,3 +25,31 @@ export function useDecideSuggestion() {
     onSuccess: () => client.invalidateQueries({ queryKey: ['risk-assets'] }),
   })
 }
+
+/** What a bulk decision did: the ids that were decided and the ones the server refused. */
+export interface BulkResult { done: string[]; failed: string[] }
+
+/**
+ * Decides several proposals, one request each, in order: every decision is its own audited call, and a proposal the
+ * server refuses (a risk whose asset is not accepted yet) never stops the others. A risk goes after its asset.
+ */
+export function useDecideMany() {
+  const { api } = useHost()
+  const client = useQueryClient()
+  return useMutation<BulkResult, Error, { suggestions: Suggestion[]; action: 'accept' | 'dismiss' }>({
+    mutationFn: async ({ suggestions, action }) => {
+      const ordered = [...suggestions].sort((a, b) => Number(a.kind === 'risk') - Number(b.kind === 'risk'))
+      const result: BulkResult = { done: [], failed: [] }
+      for (const suggestion of ordered) {
+        try {
+          await api<Suggestion>(`${SUGGESTIONS}/${suggestion.kind}s/${suggestion.id}/${action}`, { method: 'POST' })
+          result.done.push(suggestion.id)
+        } catch {
+          result.failed.push(suggestion.id)
+        }
+      }
+      return result
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: ['risk-assets'] }),
+  })
+}
