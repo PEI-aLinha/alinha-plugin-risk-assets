@@ -11,6 +11,7 @@ import pt.alinha.riskassets.internal.AssetNotFoundException
 import pt.alinha.riskassets.internal.CriticalServiceNotFoundException
 import pt.alinha.riskassets.internal.InvalidInventoryDataException
 import pt.alinha.riskassets.internal.InvalidQueryException
+import pt.alinha.riskassets.internal.NothingToChangeException
 import pt.alinha.riskassets.internal.ServiceNameTakenException
 import pt.alinha.riskassets.internal.StaleVersionException
 import pt.alinha.riskassets.internal.SuggestionAlreadyDecidedException
@@ -40,6 +41,11 @@ class RiskAssetsProblems {
             setProperty("errors", listOfNotNull(field?.let { mapOf("field" to it, "message" to INVALID_VALUE) }))
         }
     }
+
+    @ExceptionHandler
+    fun nothingToChange(e: NothingToChangeException) = problem(
+        HttpStatus.UNPROCESSABLE_CONTENT, "VALIDATION_FAILED", "Não há nada para alterar. Indique o que quer mudar.",
+    )
 
     @ExceptionHandler
     fun badQuery(e: InvalidQueryException) = badParameter(e.field)
