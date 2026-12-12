@@ -133,6 +133,50 @@ class RiskExposureIntegrationTest {
         read("$RISKS/$id").andExpect { jsonPath("$.exposureMinEur") { value(1000) } }
     }
 
+    private fun mitigated(cost: Any?, due: String?, version: Long? = null) = """
+        {${version?.let { "\"version\": $it," } ?: ""}
+         "threat": "Ransomware cifra o servidor de ficheiros", "likelihood": 2, "impact": 3,
+         "treatment": "mitigate", "actionIds": ["${roadmap.add(tenant)}"],
+         "mitigationCostEur": $cost, "mitigationDueOn": ${due?.let { "\"$it\"" }}}
+    """.trimIndent()
+
+    @Test
+    fun `a mitigated risk keeps what its mitigation costs and by when, and the summary adds the open ones`() {
+        val id = registered(mitigated(4500, "2027-03-31"))
+        registered(mitigated(1500, null))
+        registered(body(treatment = "accept"))
+
+        read("$RISKS/$id").andExpect {
+            jsonPath("$.mitigationCostEur") { value(4500) }
+            jsonPath("$.mitigationDueOn") { value("2027-03-31") }
+        }
+        read(SUMMARY, role = "responsible").andExpect {
+            jsonPath("$.mitigationTotalEur") { value(6000) }
+            jsonPath("$.withMitigationCost") { value(2) }
+        }
+    }
+
+    @Test
+    fun `changing the treatment away from mitigate clears the cost and date, and the audit never holds the amount`() {
+        val id = registered(mitigated(987_654, "2027-03-31"))
+
+        send("put", "$RISKS/$id", body(treatment = "accept", version = 0)).andExpect {
+            status { isOk() }
+            jsonPath("$.mitigationCostEur") { value(null) }
+            jsonPath("$.mitigationDueOn") { value(null) }
+        }
+        val details = jdbc.queryForList(
+            "select details::text from audit.audit_event where tenant_id = ? and action = 'risk.updated'", String::class.java, tenant,
+        ).single()
+        assertThat(details).contains("mitigation").doesNotContain("987654")
+    }
+
+    @Test
+    fun `a cost below zero or above a thousand million is refused`() {
+        rejected(mitigated(-5, null), "mitigationCostEur")
+        rejected(mitigated(1_000_000_001, null), "mitigationCostEur")
+    }
+
     @Test
     fun `the summary adds the estimates of the open risks only and counts those with and without one`() {
         registered(body(1000, 5000))

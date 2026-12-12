@@ -74,6 +74,15 @@ const EUROS = new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 0 })
 /** `25000` as `25 000 €` (pt-PT). */
 export const euros = (n: number) => `${EUROS.format(n)} €`
 
+/** The expected cost of treating the risk and its date, as `4 500 € até 31/03/2027`; null with neither. */
+export const mitigationPlan = (risk: Pick<Risk, 'mitigationCostEur' | 'mitigationDueOn'>) => {
+  const parts = [
+    risk.mitigationCostEur == null ? null : euros(risk.mitigationCostEur),
+    risk.mitigationDueOn ? `até ${shortDate(risk.mitigationDueOn)}` : null,
+  ].filter((part): part is string => part !== null)
+  return parts.length === 0 ? null : parts.join(' ')
+}
+
 /** The risk's own exposure estimate as `entre 1 000 € e 25 000 €`; null without one. */
 export const exposureRange = (risk: Pick<Risk, 'exposureMinEur' | 'exposureMaxEur'>) =>
   risk.exposureMinEur == null || risk.exposureMaxEur == null

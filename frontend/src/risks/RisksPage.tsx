@@ -205,7 +205,7 @@ function RiskRegister() {
 
 /** The total of the company's own estimates over the open risks; says so when none has one yet. */
 function ExposureSummaryLine({ summary }: { summary: RiskExposureSummary }) {
-  const { withEstimate, openRisks } = summary
+  const { withEstimate, openRisks, withMitigationCost, mitigationTotalEur } = summary
   return (
     <p className="text-[0.9375rem] text-ink" data-testid="exposure-summary">
       <span className="font-bold">Exposição estimada total: </span>
@@ -213,6 +213,12 @@ function ExposureSummaryLine({ summary }: { summary: RiskExposureSummary }) {
         ? `ainda sem estimativas, em 0 de ${openRisks} riscos`
         : `entre ${euros(summary.minTotalEur)} e ${euros(summary.maxTotalEur)}, em ${withEstimate} de ${openRisks} riscos com estimativa`}
       <span className="block text-[0.8125rem] text-muted">Soma das estimativas da própria empresa aos riscos por tratar. Não é calculada pelo sistema.</span>
+      {withMitigationCost > 0 && (
+        <span className="mt-1 block" data-testid="mitigation-summary">
+          <span className="font-bold">Custo previsto dos tratamentos: </span>
+          {euros(mitigationTotalEur)}, em {withMitigationCost} {withMitigationCost === 1 ? 'risco' : 'riscos'}
+        </span>
+      )}
     </p>
   )
 }

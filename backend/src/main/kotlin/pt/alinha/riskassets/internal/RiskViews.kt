@@ -35,6 +35,8 @@ data class RiskView(
     val residualLevel: String?,
     val exposureMinEur: Int?,
     val exposureMaxEur: Int?,
+    val mitigationCostEur: Int?,
+    val mitigationDueOn: LocalDate?,
     val status: String,
     val archivedReason: String?,
     val createdAt: Instant,
@@ -45,7 +47,15 @@ data class RiskView(
  * `RiskExposureSummary`: the sums of the own estimates of the open risks (not treated, not archived) and how many of
  * them have one. The totals are in whole euros and wider than a single estimate.
  */
-data class RiskExposureSummaryView(val minTotalEur: Long, val maxTotalEur: Long, val withEstimate: Int, val openRisks: Int)
+data class RiskExposureSummaryView(
+    val minTotalEur: Long,
+    val maxTotalEur: Long,
+    val withEstimate: Int,
+    val openRisks: Int,
+    /** The sum of the expected mitigation costs of the open risks that give one, and how many do. */
+    val mitigationTotalEur: Long = 0,
+    val withMitigationCost: Int = 0,
+)
 
 data class RiskPageView(val items: List<RiskView>, val page: Int, val pageSize: Int, val total: Long)
 
@@ -81,6 +91,8 @@ internal fun RiskEntity.toView(matrix: RiskMatrix, today: LocalDate): RiskView {
         residualLevel = residualScore?.let { matrix.levelOf(it).name.lowercase() },
         exposureMinEur = exposureMinEur,
         exposureMaxEur = exposureMaxEur,
+        mitigationCostEur = mitigationCostEur,
+        mitigationDueOn = mitigationDueOn,
         status = status.name.lowercase(),
         archivedReason = archivedReason,
         createdAt = createdAt,

@@ -42,11 +42,13 @@ data class RiskUpdate(
     val residualImpact: Int? = null,
     val exposureMinEur: Long? = null,
     val exposureMaxEur: Long? = null,
+    val mitigationCostEur: Long? = null,
+    val mitigationDueOn: java.time.LocalDate? = null,
 ) {
     fun toInput() = RiskInput(
         assetId, threat, vulnerability, likelihood, impact, treatment, ownerId, acceptanceJustification, plainLanguage,
         actionIds, proposedActions, roadmapFramework, description, reviewMonths, residualLikelihood, residualImpact,
-        exposureMinEur, exposureMaxEur,
+        exposureMinEur, exposureMaxEur, mitigationCostEur, mitigationDueOn,
     )
 }
 

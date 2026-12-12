@@ -189,6 +189,7 @@ export function TreatFields({ form, errors, onChange, owners, assetType, matrix 
           proposed={form.proposedActions} onProposedChange={(proposedActions) => onChange({ proposedActions })}
           assetType={assetType} error={errors.actionIds ?? errors.proposedActions} />
       )}
+      {form.treatment === 'mitigate' && <MitigationFields form={form} errors={errors} onChange={onChange} />}
       <ResidualFields form={form} errors={errors} onChange={onChange} matrix={matrix} />
       <Field label="Próxima revisão" optional hint="Quando voltar a olhar para este risco." error={errors.reviewMonths}>
         {(p) => (
@@ -205,6 +206,32 @@ export function TreatFields({ form, errors, onChange, owners, assetType, matrix 
         )}
       </Field>
     </>
+  )
+}
+
+/** What treating the risk should cost and by when (both optional): the company's own figures, never calculated. */
+function MitigationFields({ form, errors, onChange }: FieldsProps) {
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="text-sm font-semibold text-ink-soft">
+        Custo e prazo do tratamento<span className="font-normal text-muted"> (opcional)</span>
+      </legend>
+      <p className="text-sm text-muted">Quanto a empresa espera gastar para reduzir este risco e até quando. São valores seus, não calculados pelo sistema.</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Custo previsto (€)" error={errors.mitigationCostEur}>
+          {(p) => (
+            <TextInput id={p.id} aria-describedby={p.describedBy} invalid={p.invalid} inputMode="numeric" autoComplete="off"
+              placeholder="Ex.: 4500" value={form.mitigationCostEur} onChange={(e) => onChange({ mitigationCostEur: e.target.value })} />
+          )}
+        </Field>
+        <Field label="Concluir até" error={errors.mitigationDueOn}>
+          {(p) => (
+            <TextInput id={p.id} type="date" aria-describedby={p.describedBy} invalid={p.invalid}
+              value={form.mitigationDueOn} onChange={(e) => onChange({ mitigationDueOn: e.target.value })} />
+          )}
+        </Field>
+      </div>
+    </fieldset>
   )
 }
 

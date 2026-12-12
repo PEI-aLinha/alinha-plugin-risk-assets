@@ -30,7 +30,7 @@ describe('RisksPage', () => {
       host: {
         api: fakeApi(routes({
           [LIST]: page(withExposure),
-          '/risk-assets/risks/exposure-summary': { minTotalEur: 11000, maxTotalEur: 125000, withEstimate: 2, openRisks: 3 },
+          '/risk-assets/risks/exposure-summary': { minTotalEur: 11000, maxTotalEur: 125000, withEstimate: 2, openRisks: 3, mitigationTotalEur: 7500, withMitigationCost: 2 },
         })),
       },
     })
@@ -42,12 +42,24 @@ describe('RisksPage', () => {
     const [first, second] = rows()
     expect((first.textContent ?? '').replace(/[\u00a0\u202f]/g, ' ')).toContain('Exposição estimada: entre 1000 € e 25 000 €')
     expect(second).not.toHaveTextContent('Exposição estimada')
+    expect(await screen.findByTestId('mitigation-summary')).toHaveTextContent(/Custo previsto dos tratamentos:\s*7\s?500\s?€, em 2 riscos/)
+  })
+
+  it('shows what a risk\'s treatment is expected to cost and by when, in the list and in its detail', async () => {
+    const planned = { ...RISKS[0], treatment: 'mitigate' as const, mitigationCostEur: 4500, mitigationDueOn: '2027-03-31' }
+    renderWithHost(<RisksPage />, {
+      url: '/org/acme/risks?risk=r1', host: { can: RESPONSIBLE, api: fakeApi(routes({ [LIST]: page([planned, ...RISKS.slice(1)]) })) },
+    })
+
+    const detail = await screen.findByRole('dialog')
+    expect((detail.textContent ?? '').replace(/[\u00a0\u202f]/g, ' ')).toContain('4500 € até 31/03/2027')
+    expect(within(detail).getByText('Custo e prazo do tratamento')).toBeTruthy()
   })
 
   it('says there are no estimates yet instead of a total of zero', async () => {
     renderWithHost(<RisksPage />, {
       host: {
-        api: fakeApi(routes({ '/risk-assets/risks/exposure-summary': { minTotalEur: 0, maxTotalEur: 0, withEstimate: 0, openRisks: 3 } })),
+        api: fakeApi(routes({ '/risk-assets/risks/exposure-summary': { minTotalEur: 0, maxTotalEur: 0, withEstimate: 0, openRisks: 3, mitigationTotalEur: 0, withMitigationCost: 0 } })),
       },
     })
     expect(await screen.findByTestId('exposure-summary')).toHaveTextContent('ainda sem estimativas, em 0 de 3 riscos')

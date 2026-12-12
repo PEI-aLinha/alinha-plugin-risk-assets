@@ -27,6 +27,9 @@ export interface RiskForm {
   /** Own estimate of the financial exposure, in whole euros, as typed ("" when not given): both or neither. */
   exposureMinEur: string
   exposureMaxEur: string
+  /** What the mitigation is expected to cost (whole euros, as typed) and by when (`yyyy-mm-dd`); "" when not given. Sent only with `mitigate`. */
+  mitigationCostEur: string
+  mitigationDueOn: string
 }
 
 export type RiskField = keyof RiskForm
@@ -50,14 +53,14 @@ export const RESIDUAL_ABOVE_CURRENT =
 export const STEPS: { label: string; description: string; fields: RiskField[] }[] = [
   { label: 'Identificar', description: 'O que pode correr mal e a que ativo', fields: ['assetId', 'threat', 'vulnerability', 'description', 'plainLanguage'] },
   { label: 'Avaliar', description: 'Quão provável e quão grave', fields: ['likelihood', 'impact', 'exposureMinEur', 'exposureMaxEur'] },
-  { label: 'Tratar', description: 'O que fazer e quem acompanha', fields: ['treatment', 'acceptanceJustification', 'actionIds', 'proposedActions', 'residualLikelihood', 'reviewMonths', 'ownerId'] },
+  { label: 'Tratar', description: 'O que fazer e quem acompanha', fields: ['treatment', 'acceptanceJustification', 'actionIds', 'proposedActions', 'mitigationCostEur', 'mitigationDueOn', 'residualLikelihood', 'reviewMonths', 'ownerId'] },
 ]
 
 export const emptyForm = (assetId: string | null = null): RiskForm => ({
   assetId, threat: '', vulnerability: '', likelihood: null, impact: null, treatment: null, ownerId: null,
   acceptanceJustification: '', plainLanguage: '', actionIds: [], proposedActions: [],
   description: '', reviewMonths: null, hasResidual: false, residualLikelihood: null, residualImpact: null,
-  exposureMinEur: '', exposureMaxEur: '',
+  exposureMinEur: '', exposureMaxEur: '', mitigationCostEur: '', mitigationDueOn: '',
 })
 
 export const formOf = (risk: Risk): RiskForm => ({
@@ -79,6 +82,8 @@ export const formOf = (risk: Risk): RiskForm => ({
   residualImpact: risk.residualImpact ?? null,
   exposureMinEur: risk.exposureMinEur == null ? '' : String(risk.exposureMinEur),
   exposureMaxEur: risk.exposureMaxEur == null ? '' : String(risk.exposureMaxEur),
+  mitigationCostEur: risk.mitigationCostEur == null ? '' : String(risk.mitigationCostEur),
+  mitigationDueOn: risk.mitigationDueOn ?? '',
 })
 
 /** Both residual values, never above the current risk (same rule as the server). */
@@ -116,6 +121,13 @@ function exposureErrors(form: RiskForm, fields: readonly RiskField[]): RiskError
   const high = parseEuros(max)
   if (low !== null && high !== null && low > high) errors.exposureMaxEur = 'O valor máximo não pode ser menor do que o mínimo.'
   return Object.fromEntries(Object.entries(errors).filter(([k]) => fields.includes(k as RiskField)))
+}
+
+/** The expected cost of a mitigation, if typed: whole euros from 0 to a thousand million. Only for a mitigated risk. */
+function mitigationErrors(form: RiskForm, fields: readonly RiskField[]): RiskErrors {
+  const cost = form.mitigationCostEur.trim()
+  if (form.treatment !== 'mitigate' || !cost || !fields.includes('mitigationCostEur')) return {}
+  return parseEuros(cost) === null ? { mitigationCostEur: 'Indique um valor inteiro em euros, entre 0 e 1 000 000 000.' } : {}
 }
 
 /**
@@ -164,7 +176,7 @@ export function validate(
     const residual = residualError(form)
     if (residual) errors.residualLikelihood = residual
   }
-  Object.assign(errors, exposureErrors(form, fields))
+  Object.assign(errors, exposureErrors(form, fields), mitigationErrors(form, fields))
   if (fields.includes('likelihood') && form.likelihood === null) errors.likelihood = 'Escolha a probabilidade.'
   if (fields.includes('impact') && form.impact === null) errors.impact = 'Escolha o impacto.'
   return errors
@@ -192,6 +204,8 @@ export const toInput = (form: RiskForm, roadmapFramework?: string): RiskInput =>
   residualImpact: form.hasResidual ? form.residualImpact : null,
   exposureMinEur: parseEuros(form.exposureMinEur),
   exposureMaxEur: parseEuros(form.exposureMaxEur),
+  mitigationCostEur: form.treatment === 'mitigate' ? parseEuros(form.mitigationCostEur) : null,
+  mitigationDueOn: form.treatment === 'mitigate' ? form.mitigationDueOn || null : null,
   ...(roadmapFramework && form.treatment === 'mitigate' && form.proposedActions.length > 0 ? { roadmapFramework } : {}),
 })
 

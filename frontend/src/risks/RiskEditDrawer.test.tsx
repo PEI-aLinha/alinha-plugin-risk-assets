@@ -53,7 +53,7 @@ describe('RiskEditDrawer', () => {
       acceptanceJustification: 'O custo de tratar é maior do que o impacto.',
       plainLanguage: 'Um vírus pode parar a produção durante dias.', actionIds: [], proposedActions: [],
       description: null, reviewMonths: 6, residualLikelihood: 1, residualImpact: 2,
-      exposureMinEur: null, exposureMaxEur: null,
+      exposureMinEur: null, exposureMaxEur: null, mitigationCostEur: null, mitigationDueOn: null,
     }))
     expect(await screen.findByText('Risco atualizado')).toBeInTheDocument()
   })

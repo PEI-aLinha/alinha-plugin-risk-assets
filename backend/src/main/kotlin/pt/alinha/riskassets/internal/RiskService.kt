@@ -79,6 +79,8 @@ class RiskService(
             maxTotalEur = estimated.sumOf { it.exposureMaxEur!!.toLong() },
             withEstimate = estimated.size,
             openRisks = open.size,
+            mitigationTotalEur = open.sumOf { (it.mitigationCostEur ?: 0).toLong() },
+            withMitigationCost = open.count { it.mitigationCostEur != null },
         )
     }
 

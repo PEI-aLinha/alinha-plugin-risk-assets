@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Avatar, Badge, DataTable, RiskBadge, initialsOf, type ColumnDef } from '@alinha/ui'
-import { clientTitle, exposureRange, shortDate, STATUS_LABEL, TREATMENT_LABEL, type Risk } from './types'
+import { clientTitle, exposureRange, mitigationPlan, shortDate, STATUS_LABEL, TREATMENT_LABEL, type Risk } from './types'
 
 export interface RiskNames {
   asset: (risk: Risk) => string
@@ -48,7 +48,14 @@ export function StatusCell({ risk }: { risk: Risk }) {
 /** "Exposição estimada: entre 1 000 € e 25 000 €", the company's own estimate; nothing without one. */
 function ExposureLine({ risk }: { risk: Risk }) {
   const range = exposureRange(risk)
-  return range ? <p className="text-[0.8125rem] text-ink-soft">Exposição estimada: {range}</p> : null
+  const plan = mitigationPlan(risk)
+  if (!range && !plan) return null
+  return (
+    <>
+      {range && <p className="text-[0.8125rem] text-ink-soft">Exposição estimada: {range}</p>}
+      {plan && <p className="text-[0.8125rem] text-ink-soft">Tratamento: {plan}</p>}
+    </>
+  )
 }
 
 function Person({ name }: { name: string | null }) {

@@ -257,8 +257,16 @@ class ListRisksTool(
         val treatment = risk.treatment?.let(TREATMENT_LABEL::getValue) ?: "sem tratamento definido"
         return AssistantFact(
             riskLabel(risk.plainLanguage, risk.threat),
-            "nível: $level; tratamento: $treatment; estado: ${STATUS_LABEL.getValue(risk.status)}" + exposureOf(risk),
+            "nível: $level; tratamento: $treatment; estado: ${STATUS_LABEL.getValue(risk.status)}" + exposureOf(risk) + mitigationOf(risk),
         )
+    }
+
+    /** What the person expects the mitigation to cost and by when, as they gave it. */
+    private fun mitigationOf(risk: RiskEntity): String {
+        val euros = NumberFormat.getIntegerInstance(Locale.of("pt", "PT"))
+        val cost = risk.mitigationCostEur?.let { "custo previsto da mitigação: ${euros.format(it)} €" }
+        val due = risk.mitigationDueOn?.let { "mitigação até $it" }
+        return listOfNotNull(cost, due).joinToString("; ").let { if (it.isEmpty()) "" else "; $it" }
     }
 
     /** The person's own estimate, as they gave it (never calculated), so the assistant can quote it. */

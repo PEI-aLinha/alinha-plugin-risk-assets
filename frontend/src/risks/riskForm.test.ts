@@ -17,7 +17,7 @@ describe('riskForm', () => {
 
   it('builds the request body with trimmed text and nulls for what is empty', () => {
     const form = { ...emptyForm('a1'), threat: '  Ransomware ', vulnerability: '   ', likelihood: 2, impact: 3 }
-    expect(toInput(form)).toEqual({ assetId: 'a1', threat: 'Ransomware', vulnerability: null, likelihood: 2, impact: 3, treatment: null, ownerId: null, acceptanceJustification: null, plainLanguage: null, actionIds: [], proposedActions: [], description: null, reviewMonths: null, residualLikelihood: null, residualImpact: null, exposureMinEur: null, exposureMaxEur: null })
+    expect(toInput(form)).toEqual({ assetId: 'a1', threat: 'Ransomware', vulnerability: null, likelihood: 2, impact: 3, treatment: null, ownerId: null, acceptanceJustification: null, plainLanguage: null, actionIds: [], proposedActions: [], description: null, reviewMonths: null, residualLikelihood: null, residualImpact: null, exposureMinEur: null, exposureMaxEur: null, mitigationCostEur: null, mitigationDueOn: null })
   })
 
   it('asks why a risk is accepted, and sends the reason only with accept', () => {
@@ -93,6 +93,21 @@ describe('riskForm', () => {
     // Turned off, the values are kept in the form but not sent.
     expect(toInput({ ...base, hasResidual: false, residualLikelihood: 1, residualImpact: 1 }))
       .toMatchObject({ residualLikelihood: null, residualImpact: null })
+  })
+
+  it('sends what the mitigation costs and by when only with the mitigate treatment, and checks the cost like the server', () => {
+    const base = { ...emptyForm(), threat: 'Ransomware', likelihood: 1, impact: 1, treatment: 'mitigate' as const, actionIds: ['x'], mitigationCostEur: '4 500', mitigationDueOn: '2027-03-31' }
+    expect(validate(base)).toEqual({})
+    expect(toInput(base)).toMatchObject({ mitigationCostEur: 4500, mitigationDueOn: '2027-03-31' })
+    expect(toInput({ ...base, mitigationCostEur: '', mitigationDueOn: '' })).toMatchObject({ mitigationCostEur: null, mitigationDueOn: null })
+    // Kept in the form while another treatment is chosen, never sent.
+    expect(toInput({ ...base, treatment: 'avoid' })).toMatchObject({ mitigationCostEur: null, mitigationDueOn: null })
+    expect(validate({ ...base, treatment: 'avoid', mitigationCostEur: 'abc' })).toEqual({})
+    const range = 'Indique um valor inteiro em euros, entre 0 e 1 000 000 000.'
+    expect(validate({ ...base, mitigationCostEur: '-1' })).toEqual({ mitigationCostEur: range })
+    expect(validate({ ...base, mitigationCostEur: '1000000001' })).toEqual({ mitigationCostEur: range })
+    expect(firstStepWithError({ mitigationCostEur: 'x' })).toBe(2)
+    expect(formOf({ ...RISKS[0], mitigationCostEur: 900, mitigationDueOn: '2027-01-15' })).toMatchObject({ mitigationCostEur: '900', mitigationDueOn: '2027-01-15' })
   })
 
   it('checks the exposure estimate like the server: both amounts or neither, whole euros, min not above max', () => {
