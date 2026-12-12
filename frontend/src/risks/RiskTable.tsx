@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Avatar, Badge, DataTable, RiskBadge, initialsOf, type ColumnDef } from '@alinha/ui'
-import { clientTitle, shortDate, STATUS_LABEL, TREATMENT_LABEL, type Risk } from './types'
+import { clientTitle, exposureRange, shortDate, STATUS_LABEL, TREATMENT_LABEL, type Risk } from './types'
 
 export interface RiskNames {
   asset: (risk: Risk) => string
@@ -45,6 +45,12 @@ export function StatusCell({ risk }: { risk: Risk }) {
   )
 }
 
+/** "Exposição estimada: entre 1 000 € e 25 000 €", the company's own estimate; nothing without one. */
+function ExposureLine({ risk }: { risk: Risk }) {
+  const range = exposureRange(risk)
+  return range ? <p className="text-[0.8125rem] text-ink-soft">Exposição estimada: {range}</p> : null
+}
+
 function Person({ name }: { name: string | null }) {
   if (!name) return <span className="text-muted">—</span>
   return (
@@ -65,6 +71,7 @@ export function RiskTable({ risks, names, highlightId, onOpen, forClient = false
     <div className="min-w-0">
       <p className="font-bold text-ink">{title(r)}</p>
       <p className="text-[0.8125rem] text-ink-soft">{names.asset(r)}</p>
+      <ExposureLine risk={r} />
     </div>
   )
   const level: ColumnDef<Risk> = {
@@ -106,6 +113,7 @@ export function RiskTable({ risks, names, highlightId, onOpen, forClient = false
           <div className="min-w-0">
             <p className="font-bold text-ink">{title(r)}</p>
             <p className="text-[0.8125rem] text-ink-soft">{names.asset(r)}</p>
+            <ExposureLine risk={r} />
             <p className="mt-1 text-[0.8125rem] text-ink-soft">
               {r.treatment ? TREATMENT_LABEL[r.treatment] : 'Sem tratamento'}
               {r.actionIds.length > 0 && ` · ${actionCount(r.actionIds.length)}`}

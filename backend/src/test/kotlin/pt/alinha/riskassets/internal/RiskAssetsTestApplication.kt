@@ -73,7 +73,7 @@ import pt.alinha.riskassets.internal.web.RiskProblems
     SuggestionService::class, pt.alinha.riskassets.internal.web.SuggestionController::class,
     RiskAssetsApiService::class, AssetAssistantContext::class, RiskAssistantContext::class, RiskAssetsBriefing::class,
     ListAssetsTool::class, GetAssetTool::class, ListCriticalServicesTool::class, ListRisksTool::class,
-    InventoryAssistantActions::class,
+    InventoryAssistantActions::class, ListIntegrationSuggestionsTool::class, SuggestionAssistantActions::class,
 )
 class RiskAssetsTestApplication {
     @Bean

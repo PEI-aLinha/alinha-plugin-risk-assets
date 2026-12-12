@@ -216,4 +216,15 @@ class RiskValidatorTest {
         val input = valid.copy(likelihood = 9, impact = 4, residualLikelihood = 9, residualImpact = 1)
         assertThat(RiskValidator.validate(input, matrix, stored = stored)).isInstanceOf(Validation.Valid::class.java)
     }
+
+    @Test
+    fun `the exposure estimate needs both values, whole euros up to a thousand million, minimum not above maximum`() {
+        assertThat(errorsOf(valid.copy(exposureMinEur = 5))).containsExactly("exposureMaxEur")
+        assertThat(errorsOf(valid.copy(exposureMaxEur = 5))).containsExactly("exposureMinEur")
+        assertThat(errorsOf(valid.copy(exposureMinEur = 9, exposureMaxEur = 5))).containsExactly("exposureMaxEur")
+        assertThat(errorsOf(valid.copy(exposureMinEur = -1, exposureMaxEur = 5))).containsExactly("exposureMinEur")
+        assertThat(errorsOf(valid.copy(exposureMinEur = 0, exposureMaxEur = 1_000_000_001))).containsExactly("exposureMaxEur")
+        val risk = (RiskValidator.validate(valid.copy(exposureMinEur = 0, exposureMaxEur = 1_000_000_000), matrix) as Validation.Valid).value
+        assertThat(risk.exposureMaxEur).isEqualTo(1_000_000_000)
+    }
 }

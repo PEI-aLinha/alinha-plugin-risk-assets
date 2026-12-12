@@ -7,6 +7,7 @@ export type RiskUpdate = components['schemas']['RiskUpdate']
 export type RiskMatrixConfig = components['schemas']['RiskMatrix']
 export type RiskTreatment = components['schemas']['RiskTreatment']
 export type RiskStatus = components['schemas']['RiskStatus']
+export type RiskExposureSummary = components['schemas']['RiskExposureSummary']
 export type RiskReviewMonths = components['schemas']['RiskReviewMonths']
 export type RiskOwner = components['schemas']['RiskOwner']
 export type Asset = components['schemas']['Asset']
@@ -67,6 +68,17 @@ export const REVIEW_OPTIONS: { value: RiskReviewMonths; label: string }[] = [
   { value: 6, label: 'Daqui a 6 meses' },
   { value: 12, label: 'Daqui a 1 ano' },
 ]
+
+const EUROS = new Intl.NumberFormat('pt-PT', { maximumFractionDigits: 0 })
+
+/** `25000` as `25 000 €` (pt-PT). */
+export const euros = (n: number) => `${EUROS.format(n)} €`
+
+/** The risk's own exposure estimate as `entre 1 000 € e 25 000 €`; null without one. */
+export const exposureRange = (risk: Pick<Risk, 'exposureMinEur' | 'exposureMaxEur'>) =>
+  risk.exposureMinEur == null || risk.exposureMaxEur == null
+    ? null
+    : `entre ${euros(risk.exposureMinEur)} e ${euros(risk.exposureMaxEur)}`
 
 /** `2027-04-16` as `16/04/2027`. */
 export const shortDate = (iso: string) => iso.split('-').reverse().join('/')

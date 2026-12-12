@@ -13,9 +13,9 @@ import { RiskWizard } from './RiskWizard'
 import { RoadmapFrameworkPicker } from './RoadmapFrameworkPicker'
 import { RoadmapRaised } from './RoadmapRaised'
 import { SeverestRisk } from './SeverestRisk'
-import { useAllAssets, useAllRisks, useRiskMatrix, useRoadmap } from './queries'
+import { useAllAssets, useAllRisks, useRiskExposureSummary, useRiskMatrix, useRoadmap } from './queries'
 import { ROADMAP_PARAM, RoadmapFrameworkContext } from './roadmapFramework'
-import { ASSET_REMOVED, STATUS_LABEL, WHOLE_ORGANIZATION, type Risk } from './types'
+import { ASSET_REMOVED, STATUS_LABEL, euros, WHOLE_ORGANIZATION, type Risk, type RiskExposureSummary } from './types'
 import { IntegrationSuggestions } from '../suggestions/IntegrationSuggestions'
 
 /**
@@ -47,6 +47,7 @@ function RiskRegister() {
   // Owners by name from the core's directory, so a former member keeps a label (risk-assets#26).
   const owners = useUserNames(risks.data?.map((r) => r.ownerId) ?? [])
   const roadmap = useRoadmap()
+  const exposure = useRiskExposureSummary(risks.data != null)
   /** The risk just saved and each action's rank before the save, for the "moved up the roadmap" message. */
   const [saved, setSaved] = useState<{ risk: Risk; ranksBefore: Record<string, number> } | null>(null)
 
@@ -187,6 +188,7 @@ function RiskRegister() {
             <RoadmapRaised key={`${saved.risk.id}-${saved.risk.version}`} risk={saved.risk} ranksBefore={saved.ranksBefore}
               onDismiss={() => setSaved(null)} />
           )}
+          {exposure.data && <ExposureSummaryLine summary={exposure.data} />}
           {canEdit && <NextAction risks={active} onOpen={openRisk} />}
           {active.length > 0 && <SeverestRisk risks={active} assetName={names.asset(active[0])} onOpen={openRisk} forClient={!canEdit} />}
           {canEdit ? <>{heatMap}{table}</> : <>{table}{heatMap}</>}
@@ -198,6 +200,20 @@ function RiskRegister() {
       )}
       {wizard && <RiskWizard matrix={matrix.data} assetId={params.get('asset')} onClose={closeAfterSave} />}
     </>
+  )
+}
+
+/** The total of the company's own estimates over the open risks; says so when none has one yet. */
+function ExposureSummaryLine({ summary }: { summary: RiskExposureSummary }) {
+  const { withEstimate, openRisks } = summary
+  return (
+    <p className="text-[0.9375rem] text-ink" data-testid="exposure-summary">
+      <span className="font-bold">Exposição estimada total: </span>
+      {withEstimate === 0
+        ? `ainda sem estimativas, em 0 de ${openRisks} riscos`
+        : `entre ${euros(summary.minTotalEur)} e ${euros(summary.maxTotalEur)}, em ${withEstimate} de ${openRisks} riscos com estimativa`}
+      <span className="block text-[0.8125rem] text-muted">Soma das estimativas da própria empresa aos riscos por tratar. Não é calculada pelo sistema.</span>
+    </p>
   )
 }
 

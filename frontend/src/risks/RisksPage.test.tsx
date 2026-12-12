@@ -24,6 +24,51 @@ const routes = (over: Record<string, unknown> = {}) => ({
 const rows = () => within(screen.getByRole('table', { name: /Riscos registados/ })).getAllByRole('row').slice(1)
 
 describe('RisksPage', () => {
+  it('shows the total of the own exposure estimates above the register, formatted pt-PT', async () => {
+    const withExposure = [{ ...RISKS[0], exposureMinEur: 1000, exposureMaxEur: 25000 }, RISKS[1], RISKS[2]]
+    renderWithHost(<RisksPage />, {
+      host: {
+        api: fakeApi(routes({
+          [LIST]: page(withExposure),
+          '/risk-assets/risks/exposure-summary': { minTotalEur: 11000, maxTotalEur: 125000, withEstimate: 2, openRisks: 3 },
+        })),
+      },
+    })
+
+    const line = await screen.findByTestId('exposure-summary')
+    const text = (line.textContent ?? '').replace(/[\u00a0\u202f]/g, ' ')
+    expect(text).toContain('Exposição estimada total: entre 11 000 € e 125 000 €, em 2 de 3 riscos com estimativa')
+    expect(text).toContain('Não é calculada pelo sistema')
+    const [first, second] = rows()
+    expect((first.textContent ?? '').replace(/[\u00a0\u202f]/g, ' ')).toContain('Exposição estimada: entre 1000 € e 25 000 €')
+    expect(second).not.toHaveTextContent('Exposição estimada')
+  })
+
+  it('says there are no estimates yet instead of a total of zero', async () => {
+    renderWithHost(<RisksPage />, {
+      host: {
+        api: fakeApi(routes({ '/risk-assets/risks/exposure-summary': { minTotalEur: 0, maxTotalEur: 0, withEstimate: 0, openRisks: 3 } })),
+      },
+    })
+    expect(await screen.findByTestId('exposure-summary')).toHaveTextContent('ainda sem estimativas, em 0 de 3 riscos')
+  })
+
+  it('shows the Designated Officer the estimate in the risk\'s detail, as the company\'s own', async () => {
+    const saved = { ...RISKS[0], exposureMinEur: 1000, exposureMaxEur: 25000 }
+    renderWithHost(<RisksPage />, {
+      url: '/org/acme/risks?risk=r1', host: { can: RESPONSIBLE, api: fakeApi(routes({ [LIST]: page([saved, ...RISKS.slice(1)]) })) },
+    })
+    const dialog = await screen.findByRole('dialog')
+    const text = (within(dialog).getByText('Exposição estimada').nextElementSibling?.textContent ?? '').replace(/[\u00a0\u202f]/g, ' ')
+    expect(text).toContain('entre 1000 € e 25 000 € (estimativa da própria empresa)')
+  })
+
+  it('shows no total when the summary cannot be read, and the register still works', async () => {
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes()) } })
+    await screen.findByRole('heading', { name: /Riscos registados · 3/ })
+    expect(screen.queryByTestId('exposure-summary')).not.toBeInTheDocument()
+  })
+
   it('lists the risks in the API order, with the level the server sent', async () => {
     // The server's level wins even where the bands would say otherwise: the UI never computes it.
     const odd = [RISKS[0], { ...RISKS[1], level: 'high' as const }, RISKS[2]]
