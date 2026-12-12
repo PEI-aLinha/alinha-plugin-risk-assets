@@ -40,10 +40,13 @@ data class RiskUpdate(
     val reviewMonths: Int? = null,
     val residualLikelihood: Int? = null,
     val residualImpact: Int? = null,
+    val exposureMinEur: Long? = null,
+    val exposureMaxEur: Long? = null,
 ) {
     fun toInput() = RiskInput(
         assetId, threat, vulnerability, likelihood, impact, treatment, ownerId, acceptanceJustification, plainLanguage,
         actionIds, proposedActions, roadmapFramework, description, reviewMonths, residualLikelihood, residualImpact,
+        exposureMinEur, exposureMaxEur,
     )
 }
 
@@ -81,6 +84,11 @@ class RiskController(private val risks: RiskService, private val owners: RiskOwn
         if (page < 0 || pageSize !in 1..MAX_PAGE_SIZE) throw InvalidPageException()
         return risks.list(page, pageSize, includeArchived)
     }
+
+    /** The total of the own estimates over the open risks (the register's summary line). */
+    @RequiresPermission("risk", "read")
+    @GetMapping("/risks/exposure-summary")
+    fun exposureSummary() = risks.exposureSummary()
 
     /** Who may own a risk, to choose `ownerId` and to show the owner's name. */
     @RequiresPermission("risk", "read")

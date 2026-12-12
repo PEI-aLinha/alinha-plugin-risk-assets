@@ -53,6 +53,7 @@ describe('RiskEditDrawer', () => {
       acceptanceJustification: 'O custo de tratar é maior do que o impacto.',
       plainLanguage: 'Um vírus pode parar a produção durante dias.', actionIds: [], proposedActions: [],
       description: null, reviewMonths: 6, residualLikelihood: 1, residualImpact: 2,
+      exposureMinEur: null, exposureMaxEur: null,
     }))
     expect(await screen.findByText('Risco atualizado')).toBeInTheDocument()
   })
@@ -64,6 +65,30 @@ describe('RiskEditDrawer', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar alterações' }))
     expect(await within(dialog).findByText('Descreva o que pode acontecer.')).toBeInTheDocument()
     expect(api.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')).toBe(false)
+  })
+
+  it('asks for the optional exposure estimate, explains it is the company\'s own and sends it as numbers', async () => {
+    const api = fakeApi(routes((_: string, init?: RequestInit) => ({ ...RISKS[0], ...JSON.parse(String(init?.body)), version: 4 })))
+    const dialog = await open(api)
+    const group = within(dialog).getByRole('group', { name: /Exposição estimada \(€\)/ })
+    expect(group).toHaveTextContent('É a estimativa da própria empresa, não é calculada pelo sistema.')
+
+    // Only one amount: the form says so before the request.
+    fireEvent.change(within(group).getByRole('textbox', { name: 'Mínimo (€)' }), { target: { value: '1 000' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar alterações' }))
+    expect(await within(dialog).findByText('Indique também o valor máximo da exposição.')).toBeInTheDocument()
+    expect(api.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')).toBe(false)
+
+    fireEvent.change(within(group).getByRole('textbox', { name: 'Máximo (€)' }), { target: { value: '25000' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar alterações' }))
+    await waitFor(() => expect(putBody(api)).toMatchObject({ exposureMinEur: 1000, exposureMaxEur: 25000 }))
+  })
+
+  it('shows the saved exposure estimate', async () => {
+    const saved = { ...RISKS[0], exposureMinEur: 500, exposureMaxEur: 2000 }
+    const dialog = await open(fakeApi(routes({}, page([saved, ...RISKS.slice(1)]))))
+    expect(within(dialog).getByRole('textbox', { name: 'Mínimo (€)' })).toHaveValue('500')
+    expect(within(dialog).getByRole('textbox', { name: 'Máximo (€)' })).toHaveValue('2000')
   })
 
   it('asks to reload when someone saved the risk in the meantime', async () => {

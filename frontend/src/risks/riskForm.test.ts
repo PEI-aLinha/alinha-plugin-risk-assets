@@ -17,7 +17,7 @@ describe('riskForm', () => {
 
   it('builds the request body with trimmed text and nulls for what is empty', () => {
     const form = { ...emptyForm('a1'), threat: '  Ransomware ', vulnerability: '   ', likelihood: 2, impact: 3 }
-    expect(toInput(form)).toEqual({ assetId: 'a1', threat: 'Ransomware', vulnerability: null, likelihood: 2, impact: 3, treatment: null, ownerId: null, acceptanceJustification: null, plainLanguage: null, actionIds: [], proposedActions: [], description: null, reviewMonths: null, residualLikelihood: null, residualImpact: null })
+    expect(toInput(form)).toEqual({ assetId: 'a1', threat: 'Ransomware', vulnerability: null, likelihood: 2, impact: 3, treatment: null, ownerId: null, acceptanceJustification: null, plainLanguage: null, actionIds: [], proposedActions: [], description: null, reviewMonths: null, residualLikelihood: null, residualImpact: null, exposureMinEur: null, exposureMaxEur: null })
   })
 
   it('asks why a risk is accepted, and sends the reason only with accept', () => {
@@ -93,6 +93,29 @@ describe('riskForm', () => {
     // Turned off, the values are kept in the form but not sent.
     expect(toInput({ ...base, hasResidual: false, residualLikelihood: 1, residualImpact: 1 }))
       .toMatchObject({ residualLikelihood: null, residualImpact: null })
+  })
+
+  it('checks the exposure estimate like the server: both amounts or neither, whole euros, min not above max', () => {
+    const base = { ...emptyForm(), threat: 'Ransomware', likelihood: 1, impact: 1 }
+    expect(validate(base)).toEqual({})
+    expect(validate({ ...base, exposureMinEur: '1000' })).toEqual({ exposureMaxEur: 'Indique também o valor máximo da exposição.' })
+    expect(validate({ ...base, exposureMaxEur: '1000' })).toEqual({ exposureMinEur: 'Indique também o valor mínimo da exposição.' })
+    expect(validate({ ...base, exposureMinEur: '5000', exposureMaxEur: '1000' }))
+      .toEqual({ exposureMaxEur: 'O valor máximo não pode ser menor do que o mínimo.' })
+    const range = 'Indique um valor inteiro em euros, entre 0 e 1 000 000 000.'
+    expect(validate({ ...base, exposureMinEur: '-1', exposureMaxEur: '10' })).toEqual({ exposureMinEur: range })
+    expect(validate({ ...base, exposureMinEur: '1,5', exposureMaxEur: '10' })).toEqual({ exposureMinEur: range })
+    expect(validate({ ...base, exposureMinEur: '0', exposureMaxEur: '1000000001' })).toEqual({ exposureMaxEur: range })
+    expect(validate({ ...base, exposureMinEur: '0', exposureMaxEur: '1 000 000 000' })).toEqual({})
+    expect(firstStepWithError({ exposureMaxEur: 'x' })).toBe(1)
+  })
+
+  it('sends the exposure as numbers, ignoring spaces, and reads it back as text', () => {
+    const form = { ...emptyForm(), threat: 'Ransomware', likelihood: 1, impact: 1, exposureMinEur: ' 1 000 ', exposureMaxEur: '25000' }
+    expect(toInput(form)).toMatchObject({ exposureMinEur: 1000, exposureMaxEur: 25000 })
+    expect(toInput(emptyForm())).toMatchObject({ exposureMinEur: null, exposureMaxEur: null })
+    expect(formOf({ ...RISKS[0], exposureMinEur: 0, exposureMaxEur: 500 })).toMatchObject({ exposureMinEur: '0', exposureMaxEur: '500' })
+    expect(formOf(RISKS[0])).toMatchObject({ exposureMinEur: '', exposureMaxEur: '' })
   })
 
   it('sends the description and the review period, and reads them back', () => {

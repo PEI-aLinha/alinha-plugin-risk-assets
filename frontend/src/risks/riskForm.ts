@@ -24,6 +24,9 @@ export interface RiskForm {
   hasResidual: boolean
   residualLikelihood: number | null
   residualImpact: number | null
+  /** Own estimate of the financial exposure, in whole euros, as typed ("" when not given): both or neither. */
+  exposureMinEur: string
+  exposureMaxEur: string
 }
 
 export type RiskField = keyof RiskForm
@@ -38,13 +41,15 @@ export const VULNERABILITY_MAX = 500
 export const ACCEPTANCE_JUSTIFICATION_MAX = 1000
 export const PLAIN_LANGUAGE_MAX = 300
 export const DESCRIPTION_MAX = 2000
+/** The most an exposure estimate may be, in euros (same as the server). */
+export const EXPOSURE_MAX_EUR = 1_000_000_000
 export const RESIDUAL_ABOVE_CURRENT =
   'O risco residual não pode ser maior do que o risco atual: o tratamento só o mantém ou reduz.'
 
 /** The wizard's steps (prototype: Identificar → Avaliar → Tratar) and the fields each one asks. */
 export const STEPS: { label: string; description: string; fields: RiskField[] }[] = [
   { label: 'Identificar', description: 'O que pode correr mal e a que ativo', fields: ['assetId', 'threat', 'vulnerability', 'description', 'plainLanguage'] },
-  { label: 'Avaliar', description: 'Quão provável e quão grave', fields: ['likelihood', 'impact'] },
+  { label: 'Avaliar', description: 'Quão provável e quão grave', fields: ['likelihood', 'impact', 'exposureMinEur', 'exposureMaxEur'] },
   { label: 'Tratar', description: 'O que fazer e quem acompanha', fields: ['treatment', 'acceptanceJustification', 'actionIds', 'proposedActions', 'residualLikelihood', 'reviewMonths', 'ownerId'] },
 ]
 
@@ -52,6 +57,7 @@ export const emptyForm = (assetId: string | null = null): RiskForm => ({
   assetId, threat: '', vulnerability: '', likelihood: null, impact: null, treatment: null, ownerId: null,
   acceptanceJustification: '', plainLanguage: '', actionIds: [], proposedActions: [],
   description: '', reviewMonths: null, hasResidual: false, residualLikelihood: null, residualImpact: null,
+  exposureMinEur: '', exposureMaxEur: '',
 })
 
 export const formOf = (risk: Risk): RiskForm => ({
@@ -71,6 +77,8 @@ export const formOf = (risk: Risk): RiskForm => ({
   hasResidual: risk.residualLikelihood != null,
   residualLikelihood: risk.residualLikelihood ?? null,
   residualImpact: risk.residualImpact ?? null,
+  exposureMinEur: risk.exposureMinEur == null ? '' : String(risk.exposureMinEur),
+  exposureMaxEur: risk.exposureMaxEur == null ? '' : String(risk.exposureMaxEur),
 })
 
 /** Both residual values, never above the current risk (same rule as the server). */
@@ -83,6 +91,31 @@ function residualError(form: RiskForm): string | undefined {
     return RESIDUAL_ABOVE_CURRENT
   }
   return undefined
+}
+
+/** A typed amount as whole euros: spaces are ignored (`25 000`); `null` when it is not a whole number in range. */
+export function parseEuros(text: string): number | null {
+  const digits = text.replace(/[\s\u00a0\u202f]/g, '')
+  if (!/^\d{1,10}$/.test(digits)) return null
+  const value = Number(digits)
+  return value <= EXPOSURE_MAX_EUR ? value : null
+}
+
+/** Both amounts or neither, whole euros from 0 to a thousand million, the minimum not above the maximum. */
+function exposureErrors(form: RiskForm, fields: readonly RiskField[]): RiskErrors {
+  const min = form.exposureMinEur.trim()
+  const max = form.exposureMaxEur.trim()
+  const range = 'Indique um valor inteiro em euros, entre 0 e 1 000 000 000.'
+  const errors: RiskErrors = {}
+  if (!min && !max) return errors
+  if (!min) errors.exposureMinEur = 'Indique também o valor mínimo da exposição.'
+  else if (parseEuros(min) === null) errors.exposureMinEur = range
+  if (!max) errors.exposureMaxEur = 'Indique também o valor máximo da exposição.'
+  else if (parseEuros(max) === null) errors.exposureMaxEur = range
+  const low = parseEuros(min)
+  const high = parseEuros(max)
+  if (low !== null && high !== null && low > high) errors.exposureMaxEur = 'O valor máximo não pode ser menor do que o mínimo.'
+  return Object.fromEntries(Object.entries(errors).filter(([k]) => fields.includes(k as RiskField)))
 }
 
 /**
@@ -131,6 +164,7 @@ export function validate(
     const residual = residualError(form)
     if (residual) errors.residualLikelihood = residual
   }
+  Object.assign(errors, exposureErrors(form, fields))
   if (fields.includes('likelihood') && form.likelihood === null) errors.likelihood = 'Escolha a probabilidade.'
   if (fields.includes('impact') && form.impact === null) errors.impact = 'Escolha o impacto.'
   return errors
@@ -156,6 +190,8 @@ export const toInput = (form: RiskForm, roadmapFramework?: string): RiskInput =>
   reviewMonths: form.reviewMonths,
   residualLikelihood: form.hasResidual ? form.residualLikelihood : null,
   residualImpact: form.hasResidual ? form.residualImpact : null,
+  exposureMinEur: parseEuros(form.exposureMinEur),
+  exposureMaxEur: parseEuros(form.exposureMaxEur),
   ...(roadmapFramework && form.treatment === 'mitigate' && form.proposedActions.length > 0 ? { roadmapFramework } : {}),
 })
 

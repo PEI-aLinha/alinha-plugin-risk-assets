@@ -3,7 +3,7 @@ import { Button, Drawer, Note, RiskBadge, Tabs } from '@alinha/ui'
 import { useCanReadHistory } from '../history/EntityHistory'
 import { useRoadmap } from './queries'
 import { RiskHistory } from './RiskHistory'
-import { LEVEL_LABEL, STATUS_LABEL, TREATMENT_LABEL, clientTitle, shortDate, type Risk, type RiskMatrixConfig, type RoadmapAction } from './types'
+import { LEVEL_LABEL, STATUS_LABEL, exposureRange, TREATMENT_LABEL, clientTitle, shortDate, type Risk, type RiskMatrixConfig, type RoadmapAction } from './types'
 
 interface RiskReadDrawerProps {
   risk: Risk
@@ -31,6 +31,9 @@ export function RiskReadDrawer({ risk, matrix, assetName, ownerName, onClose }: 
         <Item term={`Porque é ${LEVEL_LABEL[risk.level]}`}>
           {`${label(matrix?.likelihood, risk.likelihood)} × ${label(matrix?.impact, risk.impact)} = ${risk.score} (probabilidade × impacto)`}
         </Item>
+        {exposureRange(risk) && (
+          <Item term="Exposição estimada">{exposureRange(risk)} (estimativa da própria empresa)</Item>
+        )}
         <Item term="Estado">{STATUS_LABEL[risk.status]}</Item>
         {risk.status === 'archived' && risk.archivedReason && <Item term="Porque foi arquivado">{risk.archivedReason}</Item>}
         {risk.nextReviewAt && (

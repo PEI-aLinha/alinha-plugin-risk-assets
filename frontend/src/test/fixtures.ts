@@ -98,6 +98,8 @@ export const risk = (over: Partial<Risk>): Risk => ({
   residualImpact: null,
   residualScore: null,
   residualLevel: null,
+  exposureMinEur: null,
+  exposureMaxEur: null,
   status: 'open',
   archivedReason: null,
   createdAt: '2026-11-25T10:00:00Z',

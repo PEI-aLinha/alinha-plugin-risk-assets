@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ApiError, useApiMutation, useApiQuery, useHost } from '@alinha/plugin-sdk'
 import { allPages } from '../allPages'
 import {
-  KEYS, type Risk, type RiskInput, type RiskMatrixConfig, type RiskOwner, type RiskUpdate, type Roadmap,
+  KEYS, type Risk, type RiskExposureSummary, type RiskInput, type RiskMatrixConfig, type RiskOwner, type RiskUpdate, type Roadmap,
   type RoadmapSummary,
 } from './types'
 import { useRoadmapFramework } from './roadmapFramework'
@@ -22,6 +22,26 @@ export function useAllRisks(enabled = true, includeArchived = false) {
       try {
         const path = includeArchived ? '/risk-assets/risks?includeArchived=true' : '/risk-assets/risks'
         return await allPages<Risk>(api, path, signal)
+      } catch (e) {
+        if (isRegisterNotReleased(e)) return null
+        throw e
+      }
+    },
+    enabled,
+  })
+}
+
+/**
+ * The total of the risks' own exposure estimates (the open ones). Under the register's key, so saving or closing a
+ * risk refreshes it. `null` while the register is not released to the client yet.
+ */
+export function useRiskExposureSummary(enabled = true) {
+  const { api } = useHost()
+  return useQuery<RiskExposureSummary | null>({
+    queryKey: [...KEYS.risks, 'exposure-summary'],
+    queryFn: async ({ signal }) => {
+      try {
+        return await api<RiskExposureSummary>('/risk-assets/risks/exposure-summary', { signal })
       } catch (e) {
         if (isRegisterNotReleased(e)) return null
         throw e

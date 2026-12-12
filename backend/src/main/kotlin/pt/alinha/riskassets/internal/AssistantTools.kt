@@ -26,6 +26,8 @@ import pt.alinha.riskassets.internal.persistence.CriticalServiceEntity
 import pt.alinha.riskassets.internal.persistence.CriticalServiceRepository
 import pt.alinha.riskassets.internal.persistence.RiskEntity
 import pt.alinha.riskassets.internal.persistence.RiskRepository
+import java.text.NumberFormat
+import java.util.Locale
 import java.util.UUID
 
 /** Most items a list tool gives; with the total, within the core's facts per result. */
@@ -255,7 +257,15 @@ class ListRisksTool(
         val treatment = risk.treatment?.let(TREATMENT_LABEL::getValue) ?: "sem tratamento definido"
         return AssistantFact(
             riskLabel(risk.plainLanguage, risk.threat),
-            "nível: $level; tratamento: $treatment; estado: ${STATUS_LABEL.getValue(risk.status)}",
+            "nível: $level; tratamento: $treatment; estado: ${STATUS_LABEL.getValue(risk.status)}" + exposureOf(risk),
         )
+    }
+
+    /** The person's own estimate, as they gave it (never calculated), so the assistant can quote it. */
+    private fun exposureOf(risk: RiskEntity): String {
+        val min = risk.exposureMinEur ?: return ""
+        val max = risk.exposureMaxEur ?: return ""
+        val euros = NumberFormat.getIntegerInstance(Locale.of("pt", "PT"))
+        return "; exposição estimada pela empresa: entre ${euros.format(min)} € e ${euros.format(max)} €"
     }
 }

@@ -14,13 +14,16 @@ import pt.alinha.riskassets.internal.InvalidQueryException
 import pt.alinha.riskassets.internal.NothingToChangeException
 import pt.alinha.riskassets.internal.ServiceNameTakenException
 import pt.alinha.riskassets.internal.StaleVersionException
+import pt.alinha.riskassets.internal.SuggestionAlreadyDecidedException
+import pt.alinha.riskassets.internal.SuggestionAssetNotAcceptedException
+import pt.alinha.riskassets.internal.SuggestionNotFoundException
 import tools.jackson.core.JacksonException
 
 /**
  * RFC 9457 Problem Details with `code` and `errors` (ADR 0003). `detail` is shown to the user, in Portuguese.
  * Scoped to the inventory's controllers: the risk register has its own messages ([RiskProblems]).
  */
-@RestControllerAdvice(assignableTypes = [CriticalServiceController::class, AssetController::class])
+@RestControllerAdvice(assignableTypes = [CriticalServiceController::class, AssetController::class, SuggestionController::class])
 class RiskAssetsProblems {
 
     @ExceptionHandler
@@ -67,6 +70,20 @@ class RiskAssetsProblems {
     @ExceptionHandler
     fun nameTaken(e: ServiceNameTakenException) =
         problem(HttpStatus.CONFLICT, "SERVICE_NAME_TAKEN", "Já existe um serviço com este nome.")
+
+    @ExceptionHandler
+    fun suggestionNotFound(e: SuggestionNotFoundException) =
+        problem(HttpStatus.NOT_FOUND, "SUGGESTION_NOT_FOUND", "Esta sugestão já não existe.")
+
+    @ExceptionHandler
+    fun suggestionDecided(e: SuggestionAlreadyDecidedException) =
+        problem(HttpStatus.CONFLICT, "SUGGESTION_DECIDED", "Esta sugestão já foi tratada. Recarregue a página.")
+
+    @ExceptionHandler
+    fun suggestionAssetPending(e: SuggestionAssetNotAcceptedException) = problem(
+        HttpStatus.UNPROCESSABLE_CONTENT, "SUGGESTION_ASSET_NOT_ACCEPTED",
+        "Aceite primeiro o ativo a que este risco se refere.",
+    )
 
     private fun badParameter(field: String) =
         problem(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Há dados por corrigir.").apply {

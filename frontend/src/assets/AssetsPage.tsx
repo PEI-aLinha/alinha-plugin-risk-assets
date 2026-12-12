@@ -7,6 +7,7 @@ import {
   SkeletonRows, initialsOf, type ColumnDef,
 } from '@alinha/ui'
 import { useAllRisks } from '../risks/queries'
+import { IntegrationSuggestions } from '../suggestions/IntegrationSuggestions'
 import type { Risk } from '../risks/types'
 import { AssetDrawer } from './AssetDrawer'
 import { assetsCsv } from './assetCsv'
@@ -164,6 +165,7 @@ function AssetsPage({ area }: { area: Area }) {
     <>
       {header}
       {note}
+      <IntegrationSuggestions kind="asset" />
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <dl className="flex flex-wrap items-baseline gap-x-6 gap-y-2 text-[0.9375rem]" aria-label="Resumo do inventário">

@@ -93,7 +93,30 @@ export function AssessFields({ form, errors, onChange, matrix }: FieldsProps & {
         options={scaleOptions(matrix.impact, form.impact)} value={form.impact === null ? null : String(form.impact)}
         onChange={(v) => onChange({ impact: Number(v) })} error={errors.impact} />
       <LevelPreview form={form} matrix={matrix} />
+      <ExposureFields form={form} errors={errors} onChange={onChange} />
     </>
+  )
+}
+
+/** The company's own estimate of what the risk could cost (optional): a range in euros, never calculated. */
+function ExposureFields({ form, errors, onChange }: FieldsProps) {
+  const input = (key: 'exposureMinEur' | 'exposureMaxEur') => (p: { id: string; describedBy?: string; invalid: boolean }) => (
+    <TextInput id={p.id} aria-describedby={p.describedBy} invalid={p.invalid} inputMode="numeric" autoComplete="off"
+      placeholder="Ex.: 25000" value={form[key]} onChange={(e) => onChange({ [key]: e.target.value })} />
+  )
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="text-sm font-semibold text-ink-soft">
+        Exposição estimada (€)<span className="font-normal text-muted"> (opcional)</span>
+      </legend>
+      <p className="text-sm text-muted">
+        É a estimativa da própria empresa, não é calculada pelo sistema. Indique o intervalo do prejuízo possível, em euros.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Mínimo (€)" error={errors.exposureMinEur}>{input('exposureMinEur')}</Field>
+        <Field label="Máximo (€)" error={errors.exposureMaxEur}>{input('exposureMaxEur')}</Field>
+      </div>
+    </fieldset>
   )
 }
 

@@ -38,7 +38,8 @@ class InventoryAssistantActionsTest {
     @Autowired private lateinit var mvc: MockMvc
     @Autowired private lateinit var tenants: TenantContext
     @Autowired private lateinit var tools: List<AssistantTool>
-    @Autowired private lateinit var provider: AssistantActionProvider
+    @Autowired private lateinit var providers: List<AssistantActionProvider>
+    private val provider get() = providers.filterIsInstance<InventoryAssistantActions>().single()
 
     private val tenant = UUID.randomUUID()
     private val responsible = bearer("responsible", tenant)
