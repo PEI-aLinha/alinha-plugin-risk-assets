@@ -105,7 +105,7 @@ export function RiskTable({ risks, names, highlightId, onOpen, forClient = false
         },
       ]
   return (
-    <DataTable data={risks} columns={columns} getRowId={(r) => r.id} onRowClick={onOpen}
+    <DataTable data={risks} columns={columns} getRowId={(r) => r.id} onRowClick={onOpen} pageSize={20}
       rowLabel={(r) => `Abrir risco ${title(r)}`} caption="Riscos registados, do mais grave para o menos grave"
       highlightId={highlightId} empty={empty}
       renderCard={(r) => (

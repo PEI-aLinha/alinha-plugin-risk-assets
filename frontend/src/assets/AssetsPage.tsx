@@ -227,6 +227,7 @@ function AssetsPage({ area }: { area: Area }) {
           <ServiceMap assets={visible} services={allServices} topRisk={riskLevel} onOpen={(a) => update({ asset: a.id })} />
         ) : <DataTable
           caption="Ativos da organização"
+          pageSize={20}
           data={visible}
           columns={columns(allServices, {
             risks: riskData,
