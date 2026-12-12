@@ -11,6 +11,8 @@ import {
 } from './assetFormModel'
 import { serviceNames } from './filterState'
 import { useDeleteAsset, useSaveAsset } from './queries'
+import { isReviewOverdue } from './vendorReview'
+import { shortDate } from '../risks/types'
 import { ASSET_KEYS, ASSET_TYPE_LABEL, type Asset, type CriticalService } from './types'
 
 interface Props {
@@ -238,6 +240,9 @@ function ReadOnlyDetail({ asset, services }: { asset: Asset; services: CriticalS
     ['Serviço crítico', serviceNames(asset, services)],
     ['Responsável', asset.owner],
     ['Descrição', asset.description ?? '—'],
+    ...(asset.nextReviewOn
+      ? [['Próxima revisão', `${shortDate(asset.nextReviewOn)}${isReviewOverdue(asset) ? ' · Revisão atrasada' : ''}`] as [string, string]]
+      : []),
   ]
   return (
     <dl className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-3 text-[0.9375rem]">

@@ -12,6 +12,7 @@ const CONTROLS_BY_ASSET_TYPE: Record<AssetType, string[]> = {
   network: ['PR.RI-1', 'DE.MC-1', 'PR.GA-7'],
   'cloud-service': ['PR.GA-3', 'GR.CA-5', 'PR.SD-5'],
   'ot-system': ['PR.RI-1', 'PR.GA-7', 'GR.CO-5'],
+  vendor: [],
   equipment: ['DE.MC-4', 'ID.GA-1', 'PR.FC-1', 'PR.GA-6'],
   other: [],
 }

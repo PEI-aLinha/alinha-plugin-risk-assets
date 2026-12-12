@@ -34,8 +34,8 @@ export const ERP = 'a0000000-0000-4000-8000-000000000002'
 export const RUI = 'b0000000-0000-4000-8000-000000000001'
 
 export const ASSETS: Asset[] = [
-  { id: SERVER, version: 0, name: 'Servidor de produção', type: 'server', description: null, owner: 'TI', criticality: 'high', serviceIds: [], createdAt: '2026-11-20T10:00:00Z', updatedAt: '2026-11-20T10:00:00Z' },
-  { id: ERP, version: 0, name: 'ERP', type: 'application', description: null, owner: 'TI', criticality: 'medium', serviceIds: [], createdAt: '2026-11-20T10:00:00Z', updatedAt: '2026-11-20T10:00:00Z' },
+  { id: SERVER, version: 0, name: 'Servidor de produção', type: 'server', description: null, owner: 'TI', criticality: 'high', serviceIds: [], nextReviewOn: null, createdAt: '2026-11-20T10:00:00Z', updatedAt: '2026-11-20T10:00:00Z' },
+  { id: ERP, version: 0, name: 'ERP', type: 'application', description: null, owner: 'TI', criticality: 'medium', serviceIds: [], nextReviewOn: null, createdAt: '2026-11-20T10:00:00Z', updatedAt: '2026-11-20T10:00:00Z' },
 ]
 
 export const ACT_POLICY = 'c0000000-0000-4000-8000-000000000001'

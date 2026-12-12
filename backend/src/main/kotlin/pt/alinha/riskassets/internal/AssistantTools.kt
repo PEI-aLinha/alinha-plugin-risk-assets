@@ -27,6 +27,7 @@ import pt.alinha.riskassets.internal.persistence.CriticalServiceRepository
 import pt.alinha.riskassets.internal.persistence.RiskEntity
 import pt.alinha.riskassets.internal.persistence.RiskRepository
 import java.text.NumberFormat
+import java.time.LocalDate
 import java.util.Locale
 import java.util.UUID
 
@@ -100,10 +101,17 @@ private fun <T> listing(
 private fun assetEntity(id: UUID, name: String) = AssistantEntity(ASSET_ENTITY_TYPE, id.toString(), name)
 
 /** An asset in one fact, with its id for `get_asset`. Never the owner, which may be a person's name. */
-private fun assetFact(id: UUID, name: String, type: AssetType, criticality: Criticality, services: Int) = AssistantFact(
+private fun assetFact(
+    id: UUID,
+    name: String,
+    type: AssetType,
+    criticality: Criticality,
+    services: Int,
+    nextReviewOn: LocalDate? = null,
+) = AssistantFact(
     name,
     "id: $id; tipo: ${TYPE_LABEL.getValue(type)}; criticidade: ${CRITICALITY_LABEL.getValue(criticality)}; " +
-        "serviços críticos: $services",
+        "serviços críticos: $services" + (nextReviewOn?.let { "; próxima revisão: $it" } ?: ""),
 )
 
 /** The inventory, filtered as `GET /api/risk-assets/assets` filters it (ADR 0023). */
@@ -128,7 +136,7 @@ class ListAssetsTool(private val inventory: AssetInventory, private val tenants:
         val filter = AssetFilter(type = (args["type"] as String?)?.let(AssetType::fromJson), criticality = args.criticality())
         val page = inventory.list(0, args.limit(), filter)
         return listing("Ativos encontrados", page.total, page.items, { assetEntity(it.id, it.name) }) {
-            assetFact(it.id, it.name, it.type, it.criticality, it.serviceIds.size)
+            assetFact(it.id, it.name, it.type, it.criticality, it.serviceIds.size, it.nextReviewOn)
         }
     }
 }
@@ -166,7 +174,7 @@ class GetAssetTool(
         } else {
             null
         }
-        val summary = assetFact(asset.id, asset.name, asset.type, asset.criticality, asset.services.size)
+        val summary = assetFact(asset.id, asset.name, asset.type, asset.criticality, asset.services.size, asset.nextReviewOn)
         val facts = listOfNotNull(summary, description, services, highestRisk(caller, asset.id))
         return AssistantToolResult(facts, listOf(assetEntity(asset.id, asset.name)))
     }

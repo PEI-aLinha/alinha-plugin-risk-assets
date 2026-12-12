@@ -11,6 +11,7 @@ enum class AssetType {
     @JsonProperty("cloud-service") CLOUD_SERVICE,
     @JsonProperty("storage") STORAGE,
     @JsonProperty("ot-system") OT_SYSTEM,
+    @JsonProperty("vendor") VENDOR,
     @JsonProperty("other") OTHER,
     ;
 

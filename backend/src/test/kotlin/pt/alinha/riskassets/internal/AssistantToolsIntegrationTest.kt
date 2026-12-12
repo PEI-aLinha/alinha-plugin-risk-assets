@@ -138,6 +138,16 @@ class AssistantToolsIntegrationTest {
     }
 
     @Test
+    fun `list_assets gives a vendor's next review date`() {
+        val token = bearer("responsible", tenantA)
+        val vendor = mvc.createAsset(token, name = "Fornecedor de TI", type = "vendor", nextReviewOn = "2027-03-01")
+
+        assertThat(call("list_assets")!!.value("Fornecedor de TI")).isEqualTo(
+            "id: $vendor; tipo: fornecedor; criticidade: alta; serviços críticos: 0; próxima revisão: 2027-03-01",
+        )
+    }
+
+    @Test
     fun `list_assets filters by criticality and type and keeps to the limit`() {
         val token = bearer("responsible", tenantA)
         mvc.createAsset(token, name = "A servidor", type = "server", criticality = "high")

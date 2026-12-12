@@ -1,5 +1,6 @@
 package pt.alinha.riskassets.internal.domain
 
+import java.time.LocalDate
 import java.util.UUID
 
 data class FieldError(val field: String, val message: String)
@@ -30,6 +31,8 @@ data class AssetInput(
     val criticality: Criticality? = null,
     val type: AssetType? = null,
     val serviceIds: List<UUID>? = null,
+    /** When a vendor is next reviewed; kept only for [AssetType.VENDOR]. */
+    val nextReviewOn: LocalDate? = null,
 )
 
 data class AssetData(
@@ -39,6 +42,8 @@ data class AssetData(
     val owner: String,
     val criticality: Criticality,
     val serviceIds: Set<UUID>,
+    /** Only a vendor has one; null for any other type. */
+    val nextReviewOn: LocalDate? = null,
 )
 
 /** A partial change of an asset's descriptive attributes: what is absent or blank stays as it is. */
@@ -56,6 +61,7 @@ data class AssetPatch(
         criticality = criticality ?: current.criticality,
         type = type ?: current.type,
         serviceIds = current.serviceIds.toList(),
+        nextReviewOn = current.nextReviewOn,
     )
 }
 
@@ -102,7 +108,11 @@ object InventoryValidator {
         }
         if (errors.isNotEmpty()) return Validation.Invalid(errors)
         return Validation.Valid(
-            AssetData(common.name!!, input.type!!, common.description, common.owner!!, common.criticality!!, serviceIds.toSet()),
+            AssetData(
+                common.name!!, input.type!!, common.description, common.owner!!, common.criticality!!, serviceIds.toSet(),
+                // As a risk's justification: only the right kind keeps it, so changing the type never fails on a hidden field.
+                input.nextReviewOn?.takeIf { input.type == AssetType.VENDOR },
+            ),
         )
     }
 

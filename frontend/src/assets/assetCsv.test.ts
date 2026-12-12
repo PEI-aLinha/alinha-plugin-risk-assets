@@ -8,9 +8,9 @@ describe('assetsCsv', () => {
   it('writes the header, then one row per asset with labels and service names', () => {
     const csv = assetsCsv([{ ...ERP, serviceIds: ['s1'] }, NAS], services)
     const [header, erp, nas] = csv.split('\r\n')
-    expect(header).toBe('"Nome";"Tipo";"Descrição";"Responsável";"Criticidade";"Serviços críticos"')
-    expect(erp).toBe('"ERP";"Aplicação";"";"Equipa de TI";"Alta";"Faturação"')
-    expect(nas).toBe('"NAS de cópias";"Armazenamento";"";"Equipa de TI";"Média";""')
+    expect(header).toBe('"Nome";"Tipo";"Descrição";"Responsável";"Criticidade";"Serviços críticos";"Próxima revisão"')
+    expect(erp).toBe('"ERP";"Aplicação";"";"Equipa de TI";"Alta";"Faturação";""')
+    expect(nas).toBe('"NAS de cópias";"Armazenamento";"";"Equipa de TI";"Média";"";""')
   })
 
   it('neutralises a cell a spreadsheet would run as a formula', () => {
@@ -28,7 +28,7 @@ describe('planImport', () => {
   it('accepts its own template', () => {
     const plan = planImport(assetTemplateCsv(), services)
     expect(plan.errors).toEqual([])
-    expect(plan.rows).toHaveLength(2)
+    expect(plan.rows).toHaveLength(3)
     expect(plan.rows[0].input).toMatchObject({ name: 'Servidor de ficheiros', type: 'server', criticality: 'high' })
   })
 
@@ -37,6 +37,20 @@ describe('planImport', () => {
     const plan = planImport(csv, services)
     expect(plan.errors).toEqual([])
     expect(plan.rows[0].input).toMatchObject({ name: 'ERP', type: 'application', owner: 'Equipa de TI', serviceIds: ['s1'] })
+  })
+
+  it('round-trips a vendor with its review date, in Portuguese', () => {
+    const vendor = { ...NAS, name: 'Contabilista', type: 'vendor' as const, nextReviewOn: '2027-03-31' }
+    const csv = assetsCsv([vendor], [])
+    expect(csv.split('\r\n')[1]).toBe('"Contabilista";"Fornecedor";"";"Equipa de TI";"Média";"";"31/03/2027"')
+    expect(planImport(csv, []).rows[0].input).toMatchObject({ type: 'vendor', nextReviewOn: '2027-03-31' })
+  })
+
+  it('rejects a review date that is not a date, and drops it for a type that is not a vendor', () => {
+    const bad = planImport('Nome;Tipo;Responsável;Próxima revisão\nAlfa;Fornecedor;Ana;amanhã', [])
+    expect(bad.errors[0].message).toMatch(/próxima revisão deve ser uma data/)
+    const server = planImport('Nome;Tipo;Responsável;Próxima revisão\nAlfa;Servidor;Ana;31/03/2027', [])
+    expect(server.rows[0].input.nextReviewOn).toBeNull()
   })
 
   it('reads a comma file and ids as well as labels, ignoring accents and case', () => {

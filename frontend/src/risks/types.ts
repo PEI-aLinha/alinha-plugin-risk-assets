@@ -50,6 +50,7 @@ export const ASSET_TYPE_LABEL: Record<AssetType, string> = {
   'cloud-service': 'Serviço na nuvem',
   storage: 'Armazenamento',
   'ot-system': 'Sistema industrial',
+  vendor: 'Fornecedor',
   other: 'Outro',
 }
 

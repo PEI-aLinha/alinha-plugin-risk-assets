@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '@alinha/plugin-sdk'
 import { ClientAssetsPage, ConsultantAssetsPage } from './AssetsPage'
 import { page } from '../test/fixtures'
-import { ASSET_LIST, ERP, NAS, SERVICE_LIST, inventory } from '../test/assetFixtures'
+import { ASSET_LIST, ERP, NAS, SERVICE_LIST, asset, inventory } from '../test/assetFixtures'
 import { CONSULTANT, RESPONSIBLE, fakeApi, renderWithHost } from '../test/renderWithHost'
 
 const CLIENT_URL = '/org/acme/assets'
@@ -36,6 +36,21 @@ describe('AssetsPage (Designated Officer)', () => {
     expect(erp).toHaveTextContent('Equipa de TI')
     expect(erp).toHaveTextContent('Alta')
     expect(nas).toHaveTextContent('—')
+  })
+
+  it('shows a vendor\'s next review and marks it when it is overdue', async () => {
+    const late = asset('a3', 'Contabilista', { type: 'vendor', nextReviewOn: '2020-01-02' })
+    const soon = asset('a4', 'Hospedagem', { type: 'vendor', nextReviewOn: '2999-03-31' })
+    client(inventory({ [ASSET_LIST]: page([ERP, late, soon]) }))
+
+    await screen.findByRole('table', { name: 'Ativos da organização' })
+    const [erp, lateRow, soonRow] = rows()
+    expect(lateRow).toHaveTextContent('Fornecedor')
+    expect(lateRow).toHaveTextContent('Próxima revisão: 02/01/2020')
+    expect(lateRow).toHaveTextContent('Revisão atrasada')
+    expect(soonRow).toHaveTextContent('Próxima revisão: 31/03/2999')
+    expect(soonRow).not.toHaveTextContent('Revisão atrasada')
+    expect(erp).not.toHaveTextContent('Próxima revisão')
   })
 
   it('offers "Adicionar ativo" only to who can create assets', async () => {

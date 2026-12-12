@@ -20,6 +20,7 @@ import { AssetFilters } from './AssetFilters'
 import { BulkBar } from './BulkBar'
 import { FILTER_KEYS, applyFilters, readFilters, serviceNames, type AssetFilterState } from './filterState'
 import { useAllAssets, useAllServices } from './queries'
+import { VendorReview } from './vendorReview'
 import { ASSET_TYPE_LABEL, type Asset, type CriticalService } from './types'
 
 type Area = 'client' | 'consultant'
@@ -55,7 +56,7 @@ interface ColumnOptions {
 function columns(services: CriticalService[], { risks, riskLink }: ColumnOptions = {}): ColumnDef<Asset>[] {
   const cols: ColumnDef<Asset>[] = [
     { id: 'name', accessorFn: (a) => a.name, header: 'Ativo', cell: ({ row }) => <span className="font-bold">{row.original.name}</span>, meta: { width: 260 } },
-    { id: 'type', accessorFn: (a) => ASSET_TYPE_LABEL[a.type], header: 'Tipo', cell: (c) => <span className="text-ink-soft">{c.getValue() as string}</span>, meta: { width: 170 } },
+    { id: 'type', accessorFn: (a) => ASSET_TYPE_LABEL[a.type], header: 'Tipo', cell: ({ row, getValue }) => <><span className="text-ink-soft">{getValue() as string}</span><VendorReview asset={row.original} /></>, meta: { width: 170 } },
     { id: 'service', accessorFn: (a) => serviceNames(a, services), header: 'Serviço crítico', cell: (c) => <span className="text-ink-soft">{c.getValue() as string}</span>, meta: { width: 220 } },
     { id: 'owner', accessorFn: (a) => a.owner, header: 'Responsável', cell: ({ row }) => <Person name={row.original.owner} />, meta: { width: 200 } },
     { id: 'criticality', accessorFn: (a) => ['low', 'medium', 'high'].indexOf(a.criticality), header: 'Criticidade', cell: ({ row }) => <CriticalityBadge level={row.original.criticality} />, meta: { width: 120 } },
@@ -92,6 +93,7 @@ function AssetCard({ asset, services }: { asset: Asset; services: CriticalServic
       <div className="min-w-0 flex-1">
         <p className="font-bold">{asset.name}</p>
         <p className="text-sm text-ink-soft">{ASSET_TYPE_LABEL[asset.type]} · {serviceNames(asset, services)}</p>
+        <VendorReview asset={asset} />
         <p className="mt-1 text-xs text-muted">{asset.owner}</p>
       </div>
       <CriticalityBadge level={asset.criticality} />

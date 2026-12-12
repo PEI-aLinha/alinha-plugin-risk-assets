@@ -16,6 +16,7 @@ import pt.alinha.riskassets.internal.domain.AssetData
 import pt.alinha.riskassets.internal.domain.AssetType
 import pt.alinha.riskassets.internal.domain.Criticality
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 @Entity
@@ -43,6 +44,9 @@ class AssetEntity(
     @Enumerated(EnumType.STRING)
     var type: AssetType = data.type
         protected set
+    @Column(name = "next_review_on")
+    var nextReviewOn: LocalDate? = data.nextReviewOn
+        protected set
     @Column(name = "updated_at", nullable = false)
     var updatedAt: Instant = createdAt
         protected set
@@ -58,7 +62,7 @@ class AssetEntity(
     var services: MutableSet<CriticalServiceEntity> = services.toMutableSet()
         protected set
 
-    fun toData() = AssetData(name, type, description, owner, criticality, services.map { it.id }.toSet())
+    fun toData() = AssetData(name, type, description, owner, criticality, services.map { it.id }.toSet(), nextReviewOn)
 
     /**
      * Applies [data] and the already loaded [services], and returns the names of the fields that changed
@@ -71,6 +75,7 @@ class AssetEntity(
             "description".takeIf { description != data.description },
             "owner".takeIf { owner != data.owner },
             "criticality".takeIf { criticality != data.criticality },
+            "nextReviewOn".takeIf { nextReviewOn != data.nextReviewOn },
             "serviceIds".takeIf { this.services.map { it.id }.toSet() != services.map { it.id }.toSet() },
         )
         if (changed.isEmpty()) return changed
@@ -79,6 +84,7 @@ class AssetEntity(
         description = data.description
         owner = data.owner
         criticality = data.criticality
+        nextReviewOn = data.nextReviewOn
         if ("serviceIds" in changed) {
             this.services.clear()
             this.services.addAll(services)

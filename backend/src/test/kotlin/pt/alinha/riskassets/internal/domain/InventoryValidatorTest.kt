@@ -4,6 +4,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import java.time.LocalDate
 import java.util.UUID
 
 class InventoryValidatorTest {
@@ -63,6 +64,17 @@ class InventoryValidatorTest {
         )
         val v = InventoryValidator.asset(input) as Validation.Invalid
         assertThat(v.errors).containsExactly(FieldError(field, message))
+    }
+
+    @Test
+    fun `the next review date is kept only for a vendor`() {
+        val date = LocalDate.of(2027, 3, 1)
+        val vendor = AssetInput("Fornecedor de TI", null, "Ana", Criticality.LOW, AssetType.VENDOR, nextReviewOn = date)
+        assertThat((InventoryValidator.asset(vendor) as Validation.Valid).value.nextReviewOn).isEqualTo(date)
+        val server = vendor.copy(type = AssetType.SERVER)
+        assertThat((InventoryValidator.asset(server) as Validation.Valid).value.nextReviewOn).isNull()
+        assertThat((InventoryValidator.asset(vendor.copy(nextReviewOn = null)) as Validation.Valid).value.nextReviewOn).isNull()
+        assertThat(AssetType.fromJson("vendor")).isEqualTo(AssetType.VENDOR)
     }
 
     @Test
