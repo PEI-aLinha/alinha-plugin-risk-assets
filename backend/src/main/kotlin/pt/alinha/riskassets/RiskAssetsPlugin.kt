@@ -16,7 +16,7 @@ class RiskAssetsPlugin : AlinhaPlugin {
         kind = PluginKind.FEATURE,
         version = "0.1.0",
         publishes = setOf("AssetRegistered", "RiskRegistered"),
-        consumes = setOf(),
+        consumes = setOf("EvidenceCollected"),
         permissions = setOf(
             ASSET_READ, ASSET_CREATE, ASSET_EDIT, ASSET_DELETE,
             SERVICE_READ, SERVICE_CREATE, SERVICE_EDIT, SERVICE_DELETE,

@@ -16,6 +16,7 @@ import { SeverestRisk } from './SeverestRisk'
 import { useAllAssets, useAllRisks, useRiskMatrix, useRoadmap } from './queries'
 import { ROADMAP_PARAM, RoadmapFrameworkContext } from './roadmapFramework'
 import { ASSET_REMOVED, STATUS_LABEL, WHOLE_ORGANIZATION, type Risk } from './types'
+import { IntegrationSuggestions } from '../suggestions/IntegrationSuggestions'
 
 /**
  * The organization's risk register (FR36, US36). The consultant registers and edits risks; the Designated Officer
@@ -159,6 +160,7 @@ function RiskRegister() {
   return (
     <>
       {header}
+      <IntegrationSuggestions kind="risk" />
       {!canEdit && <Note className="mb-6">Só de leitura: se algo não estiver certo, fale com a sua consultora.</Note>}
       {canEdit && (
         <RoadmapFrameworkPicker current={roadmap.data?.framework ?? params.get(ROADMAP_PARAM) ?? undefined}
