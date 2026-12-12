@@ -15,7 +15,10 @@ import pt.alinha.riskassets.internal.domain.SuggestionStatus
 import java.time.Instant
 import java.util.UUID
 
-/** An asset or risk proposed from provider evidence (alinha#17). Nothing exists in the inventory until accepted. */
+/**
+ * An asset or risk proposed from provider evidence (alinha#17) or from the organization's profile (no evidence, so
+ * [sourceEvidenceId] is null). Nothing exists in the inventory until accepted.
+ */
 @Entity
 @Table(schema = "riskassets", name = "integration_suggestion")
 class IntegrationSuggestionEntity(
@@ -23,7 +26,7 @@ class IntegrationSuggestionEntity(
     @Column(name = "created_at", nullable = false, updatable = false) val createdAt: Instant,
     draft: SuggestionDraft,
     @Column(name = "source_provider", nullable = false, updatable = false) val sourceProvider: String,
-    @Column(name = "source_evidence_id", nullable = false, updatable = false) val sourceEvidenceId: UUID,
+    @Column(name = "source_evidence_id", updatable = false) val sourceEvidenceId: UUID?,
 ) : TenantOwnedEntity() {
 
     @Version

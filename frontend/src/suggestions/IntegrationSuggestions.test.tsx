@@ -12,7 +12,31 @@ const risk: Suggestion = {
   assetSuggestionId: 'a1', source: { provider: 'code-repository', evidenceId: 'e2' }, createdAt: '2026-12-11T10:00:00Z',
 }
 
+const profileAsset: Suggestion = {
+  id: 'p1', kind: 'asset', status: 'proposed', title: 'Cópias de segurança',
+  detail: 'Sugestão geral para a sua organização. As cópias dos ficheiros e dos dados.',
+  source: { provider: 'organization', evidenceId: null }, createdAt: '2026-12-12T10:00:00Z',
+}
+
 describe('IntegrationSuggestions', () => {
+  it('labels a proposal from the profile as such, with no evidence, and accepts it', async () => {
+    const api = fakeApi({ '/risk-assets/suggestions': [profileAsset], 'POST /risk-assets/suggestions/assets/p1/accept': profileAsset })
+    renderWithHost(<IntegrationSuggestions kind="asset" />, { host: { api, can: RESPONSIBLE } })
+
+    expect(await screen.findByText('Perfil da organização')).toBeInTheDocument()
+    expect(screen.getByText(/Sugestão geral para a sua organização/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Aceitar' }))
+    await waitFor(() => expect(api).toHaveBeenCalledWith('/risk-assets/suggestions/assets/p1/accept', { method: 'POST' }))
+  })
+
+  it('dismisses a proposal from the profile', async () => {
+    const api = fakeApi({ '/risk-assets/suggestions': [profileAsset], 'POST /risk-assets/suggestions/assets/p1/dismiss': profileAsset })
+    renderWithHost(<IntegrationSuggestions kind="asset" />, { host: { api, can: RESPONSIBLE } })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ignorar' }))
+    await waitFor(() => expect(api).toHaveBeenCalledWith('/risk-assets/suggestions/assets/p1/dismiss', { method: 'POST' }))
+  })
+
   it('lists the proposals of its kind and accepts one only when asked', async () => {
     const api = fakeApi({ '/risk-assets/suggestions': [asset, risk], 'POST /risk-assets/suggestions/assets/a1/accept': asset })
     renderWithHost(<IntegrationSuggestions kind="asset" />, { host: { api, can: RESPONSIBLE } })

@@ -4,11 +4,14 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import pt.alinha.core.access.Permissions
 import pt.alinha.core.audit.AuditTrail
+import pt.alinha.pluginapi.OrganizationProfileDescription
 import pt.alinha.riskassets.internal.domain.AssetInput
 import pt.alinha.riskassets.internal.domain.AssetType
 import pt.alinha.riskassets.internal.domain.Criticality
 import pt.alinha.riskassets.internal.domain.RiskInput
+import pt.alinha.riskassets.internal.domain.ProfileSuggestionPlanner
 import pt.alinha.riskassets.internal.domain.SourceFacts
+import pt.alinha.riskassets.internal.domain.SuggestionDraft
 import pt.alinha.riskassets.internal.domain.SuggestionKind
 import pt.alinha.riskassets.internal.domain.SuggestionPlanner
 import pt.alinha.riskassets.internal.domain.SuggestionStatus
@@ -28,7 +31,7 @@ class SuggestionAlreadyDecidedException : RuntimeException("Suggestion already d
 class SuggestionAssetNotAcceptedException : RuntimeException("Asset suggestion not accepted")
 
 /**
- * Assets and risks proposed from provider evidence (alinha#17). A proposal is only stored: the inventory and the risk
+ * Assets and risks proposed from provider evidence (alinha#17) and from the organization's profile. A proposal is only stored: the inventory and the risk
  * register change when a person accepts it, through the same services as a manual entry. A dismissed proposal stays
  * stored, so the daily collection does not propose it again.
  */
@@ -43,16 +46,26 @@ class SuggestionService(
 ) {
     /** Stores what [facts] suggests and has not been proposed before (any status). Returns how many are new. */
     @Transactional
-    fun propose(facts: SourceFacts): Int {
+    fun propose(facts: SourceFacts): Int = store(SuggestionPlanner.plan(facts), facts.provider, facts.evidenceId)
+
+    /**
+     * Stores what the organization's [profile] suggests and has not been proposed before (any status), with no
+     * evidence behind it. Returns how many are new.
+     */
+    @Transactional
+    fun proposeFromProfile(profile: OrganizationProfileDescription): Int =
+        store(ProfileSuggestionPlanner.plan(profile), ProfileSuggestionPlanner.SOURCE, null)
+
+    private fun store(drafts: List<SuggestionDraft>, provider: String, evidenceId: UUID?): Int {
         var created = 0
-        for (draft in SuggestionPlanner.plan(facts)) {
+        for (draft in drafts) {
             if (suggestions.existsByDedupeKey(draft.dedupeKey)) continue
             val entity = suggestions.saveAndFlush(
-                IntegrationSuggestionEntity(UUID.randomUUID(), clock.instant(), draft, facts.provider, facts.evidenceId),
+                IntegrationSuggestionEntity(UUID.randomUUID(), clock.instant(), draft, provider, evidenceId),
             )
             audit.record(
                 "suggestion.proposed", SUGGESTION_ENTITY_TYPE, entity.id.toString(),
-                mapOf("kind" to draft.kind.name.lowercase(), "provider" to facts.provider),
+                mapOf("kind" to draft.kind.name.lowercase(), "provider" to provider),
             )
             created++
         }
@@ -120,7 +133,8 @@ class SuggestionService(
     }
 }
 
-data class SuggestionSourceView(val provider: String, val evidenceId: UUID)
+/** `source` of `IntegrationSuggestion`: [evidenceId] is null for a proposal from the organization's profile. */
+data class SuggestionSourceView(val provider: String, val evidenceId: UUID?)
 
 /** `IntegrationSuggestion` in the contract. [assetSuggestionId] is set on a risk: the proposal of the asset it is about. */
 data class SuggestionView(

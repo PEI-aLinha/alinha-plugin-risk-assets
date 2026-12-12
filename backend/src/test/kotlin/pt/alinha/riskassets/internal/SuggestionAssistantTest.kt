@@ -22,6 +22,8 @@ import pt.alinha.core.aigateway.AssistantTool
 import pt.alinha.core.aigateway.AssistantToolResult
 import pt.alinha.core.aigateway.internal.AssistantActions
 import pt.alinha.core.tenant.TenantContext
+import pt.alinha.pluginapi.OrganizationProfileDescription
+import pt.alinha.pluginapi.OrganizationSizeBand
 import pt.alinha.pluginapi.TenantId
 import pt.alinha.riskassets.internal.domain.SourceFacts
 import tools.jackson.databind.json.JsonMapper
@@ -73,6 +75,15 @@ class SuggestionAssistantTest {
             }
         }
 
+    private fun proposeFromProfile(profile: OrganizationProfileDescription) =
+        java.util.concurrent.Executors.newSingleThreadExecutor().let { pool ->
+            try {
+                pool.submit<Int> { tenants.runAs(TenantId(tenant)) { service.proposeFromProfile(profile) } }.get()
+            } finally {
+                pool.shutdown()
+            }
+        }
+
     private fun list(forTenant: UUID = tenant, granted: Array<out String> = WITH_RISKS, args: Map<String, Any?> = emptyMap()): AssistantToolResult? {
         RequestContextHolder.resetRequestAttributes()
         val caller = AssistantCaller(TenantId(forTenant), object : Permissions {
@@ -111,6 +122,18 @@ class SuggestionAssistantTest {
         val risk = result.facts.single { it.label.endsWith("sem aprovação.") }.value
         assertThat(risk).contains("id: ${result.entities[1].id}", "tipo: risco", "nível proposto: alto (probabilidade 3, impacto 3)")
             .contains("motivo: Uma segunda pessoa apanha erros.", "aceitar primeiro o ativo ${result.entities[0].id}")
+    }
+
+    @Test
+    fun `a proposal from the profile is listed with the profile as its origin`() {
+        proposeFromProfile(OrganizationProfileDescription("outro", null, OrganizationSizeBand.SMALL))
+
+        val result = list()!!
+
+        val asset = result.facts.single { it.label == "Cópias de segurança" }
+        assertThat(asset.value).isEqualTo("id: ${result.entities.first { it.label == "Cópias de segurança" }.id}; tipo: ativo; origem: perfil da organização")
+        val risk = result.facts.single { it.label == "Cópias de segurança: risco habitual" }.value
+        assertThat(risk).contains("origem: perfil da organização", "nível proposto: alto (probabilidade 2, impacto 3)")
     }
 
     @Test

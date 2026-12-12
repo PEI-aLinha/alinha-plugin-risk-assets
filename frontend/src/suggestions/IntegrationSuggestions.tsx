@@ -8,6 +8,7 @@ export type Suggestion = components['schemas']['IntegrationSuggestion']
 const PROVIDER_LABEL: Record<string, string> = {
   'code-repository': 'Repositório de código',
   'external-surface': 'Presença na internet',
+  organization: 'Perfil da organização',
 }
 
 /**
@@ -26,7 +27,7 @@ export function IntegrationSuggestions({ kind }: { kind: Suggestion['kind'] }) {
     <Card className="mb-6 p-5">
       <Eyebrow as="h2">Sugestões a partir das integrações</Eyebrow>
       <p className="mt-1 text-[0.8125rem] text-muted">
-        Encontrámos isto nas ligações da organização. Só entra no registo se o aceitar.
+        Encontrámos isto nas ligações da organização ou com base no seu setor e dimensão. Só entra no registo se o aceitar.
       </p>
       <ul className="mt-3 divide-y divide-line-soft">
         {items.map((item) => (

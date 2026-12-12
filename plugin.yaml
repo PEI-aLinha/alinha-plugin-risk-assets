@@ -6,8 +6,11 @@ version: 0.1.0
 # Where this repo lives as a submodule inside the main repo (PEI-aLinha/alinha)
 path: plugins/feature/risk-assets
 publishes: [AssetRegistered, RiskRegistered]     # events it publishes
-consumes: [EvidenceCollected]      # events it consumes: proposes assets and risks from provider evidence (never creates them)
+consumes: [EvidenceCollected, OrganizationRegistered]   # events it consumes: proposes assets and risks from provider evidence and from the organization's profile (never creates them)
 # Reads what a piece of evidence is about through core-free plugin-api `EvidenceDescriber` (no plugin dependency).
+# uses (events package only, ADR 0012): organization, for OrganizationRegistered. The profile (sector, size band) is read
+# through the plugin-api `OrganizationProfileDescriber`, which the organization plugin implements; when it is absent no
+# profile suggestions are made.
 permissions:      # RBAC resources; role mapping lives in RiskAssetsPlugin.kt
   - asset:read                # responsible, analyst, consultant
   - asset:create              # responsible, analyst

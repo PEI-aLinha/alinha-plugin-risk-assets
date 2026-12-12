@@ -16,6 +16,7 @@ import pt.alinha.core.aigateway.AssistantTool
 import pt.alinha.core.aigateway.AssistantToolResult
 import pt.alinha.core.aigateway.AssistantToolSpec
 import pt.alinha.core.tenant.TenantContext
+import pt.alinha.riskassets.internal.domain.ProfileSuggestionPlanner
 import pt.alinha.riskassets.internal.domain.RiskMatrix
 import pt.alinha.riskassets.internal.domain.SuggestionKind
 import pt.alinha.riskassets.internal.domain.SuggestionStatus
@@ -35,13 +36,14 @@ private val RISK_EDIT = AssistantPermissionSpec("risk", "edit")
 private val PROVIDER_LABEL = mapOf(
     SuggestionPlanner.CODE_REPOSITORY to "repositório de código",
     SuggestionPlanner.EXTERNAL_SURFACE to "superfície externa",
+    ProfileSuggestionPlanner.SOURCE to "perfil da organização",
 )
 
 private fun IntegrationSuggestionEntity.entityType() =
     if (kind == SuggestionKind.ASSET) ASSET_SUGGESTION_ENTITY_TYPE else RISK_SUGGESTION_ENTITY_TYPE
 
 /**
- * The proposals from the integrations still waiting for a decision (ADR 0023, alinha#17), as the suggestions page shows
+ * The proposals from the integrations and from the organization's profile still waiting for a decision (ADR 0023, alinha#17), as the suggestions page shows
  * them: asset proposals to who reads assets, risk proposals only to who reads the draft register (`risk:read-draft`).
  * A risk's level is the matrix's reading of the proposal's own likelihood and impact (deterministic, from the planner),
  * never a number of the model.
@@ -54,8 +56,9 @@ class ListIntegrationSuggestionsTool(
 ) : AssistantTool {
     override val spec = AssistantToolSpec(
         name = "list_integration_suggestions",
-        label = "Sugestões das integrações",
-        description = "Lists the assets and risks the connected tools (code repository, external surface) proposed and " +
+        label = "Sugestões das integrações e do perfil",
+        description = "Lists the assets and risks proposed from the connected tools (code repository, external surface) " +
+            "or from the organization's profile (sector and size, marked as general suggestions) that " +
             "nobody has accepted or dismissed yet, with the reason, the proposed level and the id to accept or dismiss " +
             "each one. Risk proposals can only be accepted after the asset proposal they are about.",
         permission = ASSET_READ_PERMISSION,

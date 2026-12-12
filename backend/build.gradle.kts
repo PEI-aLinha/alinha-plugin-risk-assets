@@ -12,6 +12,9 @@ dependencies {
 
     implementation(project(":plugin-api"))
     implementation(project(":core"))
+    // ADR 0012: only the organization's `events` package (OrganizationRegistered); its profile is read through the
+    // plugin-api `OrganizationProfileDescriber`, which may be absent.
+    implementation(project(":organization"))
 
     implementation(libs.spring.boot.starter.webmvc)
     implementation(libs.spring.boot.starter.data.jpa)

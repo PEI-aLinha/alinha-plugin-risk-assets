@@ -14,6 +14,8 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.ProblemDetail
 import org.springframework.web.ErrorResponseException
 import org.testcontainers.postgresql.PostgreSQLContainer
+import pt.alinha.pluginapi.OrganizationProfileDescriber
+import pt.alinha.pluginapi.OrganizationProfileDescription
 import pt.alinha.pluginapi.TenantId
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -74,10 +76,14 @@ import pt.alinha.riskassets.internal.web.RiskProblems
     RiskAssetsApiService::class, AssetAssistantContext::class, RiskAssistantContext::class, RiskAssetsBriefing::class,
     ListAssetsTool::class, GetAssetTool::class, ListCriticalServicesTool::class, ListRisksTool::class,
     InventoryAssistantActions::class, ListIntegrationSuggestionsTool::class, SuggestionAssistantActions::class,
+    ProfileSuggestionIntake::class,
 )
 class RiskAssetsTestApplication {
     @Bean
     fun fakeMembership(tenants: TenantContext) = FakeMembership(tenants)
+
+    @Bean
+    fun fakeProfile(tenants: TenantContext) = FakeProfileDescriber(tenants)
 
     @Bean
     fun fakeRoadmap(tenants: TenantContext) = FakeRoadmap(tenants)
@@ -160,6 +166,17 @@ class FakeMembership(private val tenants: TenantContext) : TenantMembership {
     override fun revokeInvitation(invitationId: UUID) = throw UnsupportedOperationException()
     override fun acceptForCurrentUser(token: String): TenantId = throw UnsupportedOperationException()
     override fun removeAnalyst(subject: String) = throw UnsupportedOperationException()
+}
+
+/** The organization plugin's profile, without the organization plugin: tests give a tenant a profile with [set]. */
+class FakeProfileDescriber(private val tenants: TenantContext) : OrganizationProfileDescriber {
+    private val profiles = ConcurrentHashMap<TenantId, OrganizationProfileDescription>()
+
+    fun set(tenant: UUID, profile: OrganizationProfileDescription) {
+        profiles[TenantId(tenant)] = profile
+    }
+
+    override fun describe(): OrganizationProfileDescription? = profiles[tenants.current()]
 }
 
 /**
