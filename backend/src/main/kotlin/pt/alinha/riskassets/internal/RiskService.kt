@@ -19,6 +19,7 @@ import pt.alinha.riskassets.internal.domain.RiskData
 import pt.alinha.riskassets.internal.domain.RiskInput
 import pt.alinha.riskassets.internal.domain.RiskLifecycle
 import pt.alinha.riskassets.internal.domain.RiskMatrix
+import pt.alinha.riskassets.internal.domain.RiskPatch
 import pt.alinha.riskassets.internal.domain.RiskStatus
 import pt.alinha.riskassets.internal.domain.RiskValidator
 import pt.alinha.riskassets.internal.domain.Validation
@@ -31,6 +32,7 @@ import java.time.LocalDate
 import java.util.UUID
 
 internal const val RISK_ENTITY_TYPE = "risk"
+private const val NOTHING_TO_CHANGE = "Indique o que quer mudar no risco."
 private const val RELOAD = "Recarregue a página e volte a fazer as alterações."
 
 /** Highest score first; among equal scores, the one changed most recently. `id` keeps pages stable. */
@@ -151,6 +153,18 @@ class RiskService(
         return saved.toView(matrix, today())
     }
 
+    /**
+     * Changes only the descriptive attributes [patch] names and keeps the rest (status, owner, links, review and
+     * residual risk included). The version is the one read here, so a concurrent write still fails the save (409 through
+     * the entity's `@Version`), and the same validation and audit entry as [update] apply.
+     */
+    @Transactional
+    fun patch(id: UUID, patch: RiskPatch): RiskView {
+        val entity = risks.findOneById(id) ?: throw RiskNotFoundException()
+        if (patch.isEmpty()) throw InvalidRiskException(listOf(FieldError("threat", NOTHING_TO_CHANGE)))
+        return update(id, patch.applyTo(entity.toData()), entity.version)
+    }
+
     /** Marks the risk as treated (its actions are done). Needs a treatment; 409 if closed already. */
     @Transactional
     fun markTreated(id: UUID, version: Long?) = changeStatus(id, version) { RiskLifecycle.markTreated(it.status, it.treatment) to null }
@@ -170,13 +184,12 @@ class RiskService(
     fun reopen(id: UUID, version: Long?) = changeStatus(id, version) { RiskLifecycle.reopen(it.status, it.treatment) to null }
 
     /**
-     * 404 for an unknown id, 422 without a version, 409 on a stale one, then [next] gives the new status and reason
+     * 404 for an unknown id, 409 on a stale version (without one, the current is used), then [next] gives the new status and reason
      * (it may refuse with 422 or 409). Audited in this transaction.
      */
     private fun changeStatus(id: UUID, version: Long?, next: (RiskEntity) -> Pair<RiskStatus, String?>): RiskView {
         val entity = risks.findOneById(id) ?: throw RiskNotFoundException()
-        if (version == null) throw InvalidRiskException(listOf(FieldError("version", RELOAD)))
-        if (version != entity.version) throw StaleRiskVersionException()
+        if (version != null && version != entity.version) throw StaleRiskVersionException()
         val (to, reason) = next(entity)
         val from = entity.changeStatus(to, clock.instant(), reason)
         val saved = risks.saveAndFlush(entity)

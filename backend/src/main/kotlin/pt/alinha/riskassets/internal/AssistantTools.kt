@@ -32,6 +32,7 @@ import java.util.UUID
 internal const val ASSISTANT_TOOL_MAX_ITEMS = 20
 private const val ASSISTANT_DESCRIPTION_MAX = 300
 private const val ASSET_REFERENCE_MAX = 200
+private const val ARCHIVED_STATE = "archived"
 
 private val STATUS_LABEL = mapOf(
     RiskStatus.OPEN to "aberto",
@@ -219,13 +220,14 @@ class ListRisksTool(
     override val spec = AssistantToolSpec(
         name = "list_risks",
         label = "Riscos",
-        description = "Lists the organization's risks, highest first, with level, treatment and state. Archived risks " +
-            "are left out.",
+        description = "Lists the organization's risks, highest first, with id, level, treatment, state and version. Archived risks " +
+            "are left out unless state is archived.",
         permission = RISK_READ,
         params = listOf(
             enumParam("level", "Only risks of this level.", RiskLevel.entries.map { it.name.lowercase() }),
             enumParam("treatment", "Only risks with this treatment.", RiskTreatment.entries.map { it.name.lowercase() }),
             assetIdParam("Only risks of this asset; the id from list_assets or the exact name."),
+            enumParam("state", "Give archived to list only the archived risks, e.g. to reopen one; they are left out otherwise.", listOf(ARCHIVED_STATE)),
             LIMIT_PARAM,
         ),
     )
@@ -242,11 +244,12 @@ class ListRisksTool(
         }
         val found = candidates.filter { matches(it, args) }
             .sortedWith(compareByDescending<RiskEntity> { it.score }.thenByDescending { it.updatedAt })
-        return listing("Riscos encontrados", found.size.toLong(), found.take(args.limit()), fact = ::riskFact)
+        val entity = { it: RiskEntity -> AssistantEntity(RISK_ENTITY_TYPE, it.id.toString(), riskLabel(it.plainLanguage, it.threat)) }
+        return listing("Riscos encontrados", found.size.toLong(), found.take(args.limit()), entity, ::riskFact)
     }
 
     private fun matches(risk: RiskEntity, args: Map<String, Any?>): Boolean =
-        risk.status != RiskStatus.ARCHIVED &&
+        (risk.status == RiskStatus.ARCHIVED) == (args["state"] == ARCHIVED_STATE) &&
             (args["level"] == null || matrix.levelOf(risk.score).name.lowercase() == args["level"]) &&
             (args["treatment"] == null || risk.treatment?.name?.lowercase() == args["treatment"])
 
@@ -255,7 +258,8 @@ class ListRisksTool(
         val treatment = risk.treatment?.let(TREATMENT_LABEL::getValue) ?: "sem tratamento definido"
         return AssistantFact(
             riskLabel(risk.plainLanguage, risk.threat),
-            "nível: $level; tratamento: $treatment; estado: ${STATUS_LABEL.getValue(risk.status)}",
+            "id: ${risk.id}; nível: $level; tratamento: $treatment; estado: ${STATUS_LABEL.getValue(risk.status)}; " +
+                "versão: ${risk.version}",
         )
     }
 }

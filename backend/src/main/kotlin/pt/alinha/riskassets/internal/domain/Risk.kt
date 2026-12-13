@@ -215,3 +215,41 @@ object RiskValidator {
     private const val RESIDUAL_ABOVE_CURRENT =
         "O risco residual não pode ser maior do que o risco atual: o tratamento só o mantém ou reduz."
 }
+
+/**
+ * A partial change of a risk's descriptive attributes (`PATCH /risks/{id}`): what is absent or blank stays as it is.
+ * Never the status, the level, the owner, the links, the review or the residual risk.
+ */
+data class RiskPatch(
+    val threat: String? = null,
+    val vulnerability: String? = null,
+    val likelihood: Int? = null,
+    val impact: Int? = null,
+    val treatment: String? = null,
+    val plainLanguage: String? = null,
+    val description: String? = null,
+    val acceptanceJustification: String? = null,
+) {
+    private val texts get() = listOf(threat, vulnerability, treatment, plainLanguage, description, acceptanceJustification)
+
+    fun isEmpty() = likelihood == null && impact == null && texts.all { it.isNullOrBlank() }
+
+    fun applyTo(current: RiskData) = RiskInput(
+        assetId = current.assetId,
+        threat = threat.orKeep(current.threat),
+        vulnerability = vulnerability.orKeep(current.vulnerability),
+        likelihood = likelihood ?: current.likelihood,
+        impact = impact ?: current.impact,
+        treatment = treatment?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: current.treatment?.name?.lowercase(),
+        ownerId = current.ownerId,
+        acceptanceJustification = acceptanceJustification.orKeep(current.acceptanceJustification),
+        plainLanguage = plainLanguage.orKeep(current.plainLanguage),
+        actionIds = current.actionIds.toList(),
+        description = description.orKeep(current.description),
+        reviewMonths = current.reviewMonths,
+        residualLikelihood = current.residualLikelihood,
+        residualImpact = current.residualImpact,
+    )
+
+    private fun String?.orKeep(current: String?) = this?.takeIf { it.isNotBlank() } ?: current
+}

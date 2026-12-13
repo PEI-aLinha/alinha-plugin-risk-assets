@@ -254,7 +254,8 @@ class AssistantToolsIntegrationTest {
         registerRisk(tenantA, "Ransomware cifra o servidor", 3, 3)
         archiveRisk(tenantA, registerRisk(tenantA, "Risco antigo", 3, 3))
 
-        assertThat(call("list_risks")).containsExactly(
+        val facts = call("list_risks")!!.map { it.copy(value = it.value.replace(Regex("^id: [0-9a-f-]{36}; "), "").replace("; versão: 0", "")) }
+        assertThat(facts).containsExactly(
             AssistantFact("Riscos encontrados", "2"),
             AssistantFact("Ransomware cifra o servidor", "nível: alto; tratamento: sem tratamento definido; estado: aberto"),
             AssistantFact("Perda do portátil", "nível: baixo; tratamento: transferir; estado: em tratamento"),
