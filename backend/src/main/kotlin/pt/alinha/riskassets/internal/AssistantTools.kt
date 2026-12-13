@@ -210,7 +210,7 @@ class ListCriticalServicesTool(
         val found = services.findAllByOrderByNameAscIdAsc().filter { criticality == null || it.criticality == criticality }
         val entity = { it: CriticalServiceEntity -> AssistantEntity(SERVICE_ENTITY_TYPE, it.id.toString(), it.name) }
         return listing("Serviços críticos encontrados", found.size.toLong(), found.take(args.limit()), entity) {
-            AssistantFact(it.name, "criticidade: ${CRITICALITY_LABEL.getValue(it.criticality)}")
+            AssistantFact(it.name, "id: ${it.id}; criticidade: ${CRITICALITY_LABEL.getValue(it.criticality)}")
         }
     }
 }

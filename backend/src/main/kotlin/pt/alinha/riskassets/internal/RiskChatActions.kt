@@ -90,7 +90,7 @@ class RiskChatActions : AssistantActionProvider {
             id = "archive-risk",
             kind = AssistantActionKind.WRITE,
             label = "Arquivar um risco",
-            description = "Archives a risk that no longer exists or applies, with the reason (10 to $ARCHIVE_REASON_MAX characters).",
+            description = "Destructive (can be reopened): archives a risk that no longer exists or applies, with the reason (10 to $ARCHIVE_REASON_MAX characters).",
             permission = RISK_EDIT,
             request = AssistantRequestSpec("POST", "/risk-assets/risks/{riskId}/archive"),
             params = listOf(
@@ -134,7 +134,7 @@ class RiskChatActions : AssistantActionProvider {
             params = listOf(
                 assetOrServiceIdParam(
                     "serviceId", "Serviço", SERVICE_ENTITY_TYPE,
-                    "Exact name of the service to delete. Look it up with list_critical_services first.",
+                    "Id of the service to delete, copied from the id in the fact. Look it up with list_critical_services first.",
                 ),
             ),
             summary = "Apagar o serviço crítico «{serviceId}». Os ativos ligados a este serviço ficam sem essa ligação. " +
