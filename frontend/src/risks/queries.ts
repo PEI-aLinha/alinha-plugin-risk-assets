@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ApiError, useApiMutation, useApiQuery, useHost } from '@alinha/plugin-sdk'
 import { allPages } from '../allPages'
 import {
-  KEYS, type Risk, type RiskExposureSummary, type RiskInput, type RiskMatrixConfig, type RiskOwner, type RiskUpdate, type Roadmap,
+  KEYS, type Risk, type RiskExposureSummary, type RiskInput, type RiskMatrixConfig, type RiskOwner, type RiskScenarioDraft, type RiskUpdate, type Roadmap,
   type RoadmapSummary,
 } from './types'
 import { useRoadmapFramework } from './roadmapFramework'
@@ -122,3 +122,10 @@ export function useRoadmaps() {
     enabled: can('roadmap', 'read'),
   })
 }
+
+/**
+ * An AI proposal for the risk's scenario, impact and mitigation (ADR 0011: ephemeral, nothing is stored). A POST with no
+ * body that changes nothing, so it invalidates nothing; the person puts what they choose into the form and saves it.
+ */
+export const useRiskScenarioDraft = (id: string) =>
+  useApiMutation<void, RiskScenarioDraft>({ path: `/risk-assets/risks/${id}/scenario-draft` })

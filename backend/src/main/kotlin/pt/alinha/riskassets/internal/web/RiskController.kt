@@ -15,6 +15,8 @@ import pt.alinha.riskassets.internal.InvalidRiskException
 import pt.alinha.riskassets.internal.RiskOwnerView
 import pt.alinha.riskassets.internal.RiskOwners
 import pt.alinha.riskassets.internal.RiskPageView
+import pt.alinha.riskassets.internal.RiskScenarioDraftService
+import pt.alinha.riskassets.internal.RiskScenarioDraftView
 import pt.alinha.riskassets.internal.RiskService
 import pt.alinha.riskassets.internal.RiskView
 import pt.alinha.riskassets.internal.domain.FieldError
@@ -70,7 +72,11 @@ data class RiskArchive(val version: Long? = null, val reason: String? = null)
 
 @RestController
 @RequestMapping("/api/risk-assets")
-class RiskController(private val risks: RiskService, private val owners: RiskOwners) {
+class RiskController(
+    private val risks: RiskService,
+    private val owners: RiskOwners,
+    private val scenarioDrafts: RiskScenarioDraftService,
+) {
 
     @RequiresPermission("risk", "read")
     @GetMapping("/risk-matrix")
@@ -114,6 +120,15 @@ class RiskController(private val risks: RiskService, private val owners: RiskOwn
         val ownerErrors = body.ownerId?.let { owners.errorsFor(it, stored = risks.get(riskId).ownerId) }.orEmpty()
         return risks.update(riskId, body.toInput(), body.version, ownerErrors)
     }
+
+    /**
+     * An AI proposal of a scenario, an impact range and a mitigation with its cost, for the form to offer (ADR 0011, an
+     * ephemeral draft: nothing is stored). A POST because it calls the AI and costs; it changes no risk. The person saves
+     * what they choose with `PUT /risks/{id}`.
+     */
+    @RequiresPermission("risk", "edit")
+    @PostMapping("/risks/{riskId}/scenario-draft")
+    fun scenarioDraft(@PathVariable riskId: UUID): RiskScenarioDraftView = scenarioDrafts.draft(riskId)
 
     @RequiresPermission("risk", "edit")
     @PostMapping("/risks/{riskId}/treated")
