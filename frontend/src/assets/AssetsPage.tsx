@@ -6,6 +6,7 @@ import {
   Avatar, Button, CriticalityBadge, DataTable, EmptyState, ErrorState, Note, PageHeader, RiskBadge, Segmented,
   SkeletonRows, initialsOf, type ColumnDef,
 } from '@alinha/ui'
+import { PageAi, type AiQuestion } from '../PageAi'
 import { useAllRisks } from '../risks/queries'
 import { IntegrationSuggestions } from '../suggestions/IntegrationSuggestions'
 import type { Risk } from '../risks/types'
@@ -22,6 +23,11 @@ import { FILTER_KEYS, applyFilters, readFilters, serviceNames, type AssetFilterS
 import { useAllAssets, useAllServices } from './queries'
 import { VendorReview } from './vendorReview'
 import { ASSET_TYPE_LABEL, type Asset, type CriticalService } from './types'
+
+const AI_QUESTIONS: readonly [AiQuestion, ...AiQuestion[]] = [
+  { label: 'Resumir o inventário com IA', question: 'Resume-me, em poucas frases e em linguagem simples, os ativos da minha organização e os serviços críticos de que dependem.' },
+  { label: 'Que ativos merecem atenção?', question: 'Que ativos da minha organização merecem mais atenção e porquê?' },
+]
 
 type Area = 'client' | 'consultant'
 
@@ -167,6 +173,7 @@ function AssetsPage({ area }: { area: Area }) {
     <>
       {header}
       {note}
+      {all.length > 0 && <PageAi questions={AI_QUESTIONS} />}
       <IntegrationSuggestions kind="asset" />
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">

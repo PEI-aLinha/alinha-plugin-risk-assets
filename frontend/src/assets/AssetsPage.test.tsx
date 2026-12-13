@@ -161,3 +161,26 @@ describe('AssetsPage (consultant)', () => {
     expect(within(screen.getByRole('dialog', { name: 'ERP' })).getByRole('textbox', { name: 'Responsável' })).toHaveValue('Rui Santos')
   })
 })
+
+describe('AssetsPage AI questions', () => {
+  const reply = { id: 'c1', messages: [{ role: 'assistant', text: 'O ERP merece mais atenção.', sources: [], organizationSources: [], notAnswered: false, heldForReview: false, createdAt: '2026-12-14T10:00:00Z' }] }
+  const withAssistant = () => inventory({ 'POST /assistant/conversations': { id: 'c1', messages: [] }, '/assistant/conversations/c1/messages': reply })
+
+  it('sends the question clicked to the assistant', async () => {
+    const api = fakeApi(withAssistant())
+    renderWithHost(<ClientAssetsPage />, { url: CLIENT_URL, host: { api, can: RESPONSIBLE } })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Que ativos merecem atenção?' }))
+
+    expect(await screen.findByText('O ERP merece mais atenção.')).toBeInTheDocument()
+    const [, init] = api.mock.calls.find(([path]) => path === '/assistant/conversations/c1/messages')!
+    expect(JSON.parse((init as RequestInit).body as string).text).toMatch(/Que ativos da minha organização/)
+  })
+
+  it('does not offer it to someone who may not use the assistant', async () => {
+    client(withAssistant(), CLIENT_URL, (resource, action) => resource !== 'conversation' && RESPONSIBLE(resource, action))
+
+    await screen.findByRole('table', { name: 'Ativos da organização' })
+    expect(screen.queryByRole('button', { name: 'Que ativos merecem atenção?' })).not.toBeInTheDocument()
+  })
+})

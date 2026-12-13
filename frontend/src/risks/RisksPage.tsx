@@ -16,7 +16,13 @@ import { SeverestRisk } from './SeverestRisk'
 import { useAllAssets, useAllRisks, useRiskExposureSummary, useRiskMatrix, useRoadmap } from './queries'
 import { ROADMAP_PARAM, RoadmapFrameworkContext } from './roadmapFramework'
 import { ASSET_REMOVED, STATUS_LABEL, euros, WHOLE_ORGANIZATION, type Risk, type RiskExposureSummary } from './types'
+import { PageAi, type AiQuestion } from '../PageAi'
 import { IntegrationSuggestions } from '../suggestions/IntegrationSuggestions'
+
+const AI_QUESTIONS: readonly [AiQuestion, ...AiQuestion[]] = [
+  { label: 'Explicar os riscos com IA', question: 'Explica-me, em poucas frases e em linguagem simples, quais são os riscos mais graves da minha organização e porque é que importam.' },
+  { label: 'Que risco tratar primeiro?', question: 'Dos riscos registados na minha organização, qual devo tratar primeiro e porquê?' },
+]
 
 /**
  * The organization's risk register (FR36, US36). The consultant registers and edits risks; the Designated Officer
@@ -161,6 +167,7 @@ function RiskRegister() {
   return (
     <>
       {header}
+      {all.length > 0 && <PageAi questions={AI_QUESTIONS} />}
       <IntegrationSuggestions kind="risk" />
       {!canEdit && <Note className="mb-6">Só de leitura: se algo não estiver certo, fale com a sua consultora.</Note>}
       {canEdit && (

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '@alinha/plugin-sdk'
 import { RisksPage } from './RisksPage'
 import { ANA, ASSETS, MATRIX, MATRIX_5X5, OWNERS, RISKS, ROADMAP, USER_NAMES, page, risk } from '../test/fixtures'
-import { RESPONSIBLE, fakeApi, renderWithHost, SAVE_WAIT_MS } from '../test/renderWithHost'
+import { CONSULTANT, RESPONSIBLE, fakeApi, renderWithHost, SAVE_WAIT_MS } from '../test/renderWithHost'
 
 /** A Designated Officer once the roadmap is validated (assessment#8): reads it too. */
 const VALIDATED = (resource: string, action = 'read') => (resource === 'roadmap' && action === 'read') || RESPONSIBLE(resource, action)
@@ -440,5 +440,28 @@ describe('RisksPage', () => {
     // r1 (high) is expected to be low after its actions: no high risk is left.
     expect(within(levels).getAllByRole('listitem')[0]).toHaveTextContent('0')
     expect(screen.getByText(/Mostra o risco residual previsto/)).toBeInTheDocument()
+  })
+})
+
+describe('RisksPage AI questions', () => {
+  const reply = { id: 'c1', messages: [{ role: 'assistant', text: 'Comece pelo risco de ransomware.', sources: [], organizationSources: [], notAnswered: false, heldForReview: false, createdAt: '2026-12-14T10:00:00Z' }] }
+  const withAssistant = () => routes({ 'POST /assistant/conversations': { id: 'c1', messages: [] }, '/assistant/conversations/c1/messages': reply })
+
+  it('sends the question clicked to the assistant', async () => {
+    const api = fakeApi(withAssistant())
+    renderWithHost(<RisksPage />, { host: { api, can: RESPONSIBLE } })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Que risco tratar primeiro?' }))
+
+    expect(await screen.findByText('Comece pelo risco de ransomware.')).toBeInTheDocument()
+    const [, init] = api.mock.calls.find(([path]) => path === '/assistant/conversations/c1/messages')!
+    expect(JSON.parse((init as RequestInit).body as string).text).toMatch(/qual devo tratar primeiro/)
+  })
+
+  it('does not offer it to someone who may not use the assistant', async () => {
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(withAssistant()), can: CONSULTANT } })
+
+    await screen.findByRole('table', { name: /Riscos registados/ })
+    expect(screen.queryByRole('button', { name: 'Que risco tratar primeiro?' })).not.toBeInTheDocument()
   })
 })
