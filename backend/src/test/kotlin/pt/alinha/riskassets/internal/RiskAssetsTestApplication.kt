@@ -86,6 +86,7 @@ import pt.alinha.riskassets.internal.web.RiskProblems
     InventoryAssistantActions::class, ListIntegrationSuggestionsTool::class, SuggestionAssistantActions::class,
     ProfileSuggestionIntake::class, RiskScenarioDraftService::class,
     pt.alinha.core.aigateway.internal.AiProblems::class,
+    RiskChatActions::class,
 )
 class RiskAssetsTestApplication {
     @Bean

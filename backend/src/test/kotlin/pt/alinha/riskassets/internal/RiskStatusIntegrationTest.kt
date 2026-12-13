@@ -17,6 +17,7 @@ import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
 import java.time.Duration
@@ -81,6 +82,7 @@ class RiskStatusIntegrationTest {
         }
         return when (method) {
             "put" -> mvc.put(path, dsl = init)
+            "patch" -> mvc.patch(path, dsl = init)
             else -> mvc.post(path, dsl = init)
         }
     }
@@ -189,11 +191,73 @@ class RiskStatusIntegrationTest {
             status { isUnprocessableEntity() }
             jsonPath("$.errors[0].field") { value("reason") }
         }
-        send("post", "$RISKS/$id/archive", """{"reason": "Servidor desativado"}""").andExpect {
-            status { isUnprocessableEntity() }
-            jsonPath("$.errors[0].field") { value("version") }
-        }
         assertThat(statusChanges()).isEmpty()
+    }
+
+    @Test
+    fun `without a version the transitions use the current one, and a stale version is still a conflict`() {
+        val id = registered()
+
+        send("post", "$RISKS/$id/treated", "").andExpect { status { isOk() }; jsonPath("$.status") { value("treated") } }
+        send("post", "$RISKS/$id/archive", """{"reason": "curto"}""").andExpect {
+            status { isUnprocessableEntity() }
+            jsonPath("$.errors[0].field") { value("reason") }
+        }
+        send("post", "$RISKS/$id/archive", """{"reason": "Servidor desativado em novembro"}""").andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("archived") }
+        }
+        send("post", "$RISKS/$id/reopen", """{"version": 1}""").andExpect { status { isConflict() } }
+        send("post", "$RISKS/$id/reopen", "{}").andExpect { status { isOk() }; jsonPath("$.status") { value("accepted") } }
+        assertThat(statusChanges()).hasSize(3)
+    }
+
+    @Test
+    fun `patch changes only the attributes sent, keeps the rest and audits the update`() {
+        val id = registered()
+        send("post", "$RISKS/$id/treated", "").andExpect { status { isOk() } }
+
+        val patched = send("patch", "$RISKS/$id", """{"likelihood": 3, "plainLanguage": "  Perder os ficheiros  "}""").andExpect {
+            status { isOk() }
+            jsonPath("$.likelihood") { value(3) }
+            jsonPath("$.impact") { value(3) }
+            jsonPath("$.threat") { value("Ransomware cifra o servidor de ficheiros") }
+            jsonPath("$.plainLanguage") { value("Perder os ficheiros") }
+            jsonPath("$.treatment") { value("accept") }
+            jsonPath("$.status") { value("treated") }
+            jsonPath("$.version") { value(2) }
+        }
+        assertThat(patched).isNotNull
+        val updates = jdbc.queryForList(
+            "select details::text from audit.audit_event where tenant_id = ? and action = 'risk.updated'",
+            String::class.java, tenant,
+        )
+        assertThat(updates).hasSize(1)
+        assertThat(updates.single()).contains("likelihood", "plainLanguage").doesNotContain("threat")
+    }
+
+    @Test
+    fun `patch refuses an empty change, a value off the scale and an archived risk, and ignores status fields`() {
+        val id = registered()
+
+        send("patch", "$RISKS/$id", "{}").andExpect { status { isUnprocessableEntity() } }
+        send("patch", "$RISKS/$id", """{"likelihood": 9}""").andExpect {
+            status { isUnprocessableEntity() }
+            jsonPath("$.errors[0].field") { value("likelihood") }
+        }
+        send("patch", "$RISKS/$id", """{"status": "archived"}""").andExpect { status { isUnprocessableEntity() } }
+        send("post", "$RISKS/$id/archive", """{"reason": "Servidor desativado em novembro"}""").andExpect { status { isOk() } }
+        send("patch", "$RISKS/$id", """{"threat": "Outra ameaça qualquer"}""").andExpect { status { isConflict() } }
+    }
+
+    @Test
+    fun `patch is the consultant's and another organization's risk is not found`() {
+        val id = registered()
+        val other = UUID.randomUUID()
+
+        send("patch", "$RISKS/$id", """{"impact": 2}""", role = "responsible").andExpect { status { isForbidden() } }
+        send("patch", "$RISKS/$id", """{"impact": 2}""", tenant = other).andExpect { status { isNotFound() } }
+        send("post", "$RISKS/$id/treated", "", tenant = other).andExpect { status { isNotFound() } }
     }
 
     @Test

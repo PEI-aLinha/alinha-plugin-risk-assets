@@ -250,11 +250,13 @@ class AssistantToolsIntegrationTest {
         mvc.createService(token, name = "Faturação", criticality = "high")
         mvc.createService(token, name = "Arquivo", criticality = "low")
 
-        assertThat(call("list_critical_services")).containsExactly(
-            AssistantFact("Serviços críticos encontrados", "2"),
-            AssistantFact("Arquivo", "criticidade: baixa"),
-            AssistantFact("Faturação", "criticidade: alta"),
+        val listed = call("list_critical_services")!!
+        assertThat(listed.map { it.label to it.value.replace(Regex("id: [0-9a-f-]{36}; "), "") }).containsExactly(
+            "Serviços críticos encontrados" to "2",
+            "Arquivo" to "criticidade: baixa",
+            "Faturação" to "criticidade: alta",
         )
+        assertThat(listed.drop(1).map { it.value }).allSatisfy { assertThat(it).matches("id: [0-9a-f-]{36}; criticidade: .*") }
         assertThat(call("list_critical_services", mapOf("criticality" to "high"))!!.drop(1).map { it.label })
             .containsExactly("Faturação")
         assertThat(call("list_critical_services", mapOf("criticality" to "medium"))).isNull()
@@ -266,7 +268,8 @@ class AssistantToolsIntegrationTest {
         registerRisk(tenantA, "Ransomware cifra o servidor", 3, 3)
         archiveRisk(tenantA, registerRisk(tenantA, "Risco antigo", 3, 3))
 
-        assertThat(call("list_risks")).containsExactly(
+        val facts = call("list_risks")!!.map { it.copy(value = it.value.replace(Regex("^id: [0-9a-f-]{36}; versão: \\d+; "), "")) }
+        assertThat(facts).containsExactly(
             AssistantFact("Riscos encontrados", "2"),
             AssistantFact("Ransomware cifra o servidor", "nível: alto; tratamento: sem tratamento definido; estado: aberto"),
             AssistantFact("Perda do portátil", "nível: baixo; tratamento: transferir; estado: em tratamento"),

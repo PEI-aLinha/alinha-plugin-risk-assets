@@ -2,6 +2,7 @@ package pt.alinha.riskassets.internal.web
 
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
@@ -21,6 +22,7 @@ import pt.alinha.riskassets.internal.RiskService
 import pt.alinha.riskassets.internal.RiskView
 import pt.alinha.riskassets.internal.domain.FieldError
 import pt.alinha.riskassets.internal.domain.RiskInput
+import pt.alinha.riskassets.internal.domain.RiskPatch
 import java.util.UUID
 
 /** Body of `PUT /risks/{id}` (`RiskUpdate`): the risk's data plus the version the form was loaded with. */
@@ -111,11 +113,11 @@ class RiskController(
 
     @RequiresPermission("risk", "read")
     @GetMapping("/risks/{riskId}")
-    fun get(@PathVariable riskId: UUID): RiskView = risks.get(riskId)
+    fun get(@PathVariable("riskId") riskId: UUID): RiskView = risks.get(riskId)
 
     @RequiresPermission("risk", "edit")
     @PutMapping("/risks/{riskId}")
-    fun update(@PathVariable riskId: UUID, @RequestBody body: RiskUpdate): RiskView {
+    fun update(@PathVariable("riskId") riskId: UUID, @RequestBody body: RiskUpdate): RiskView {
         // The saved owner may be sent back unchanged; reading it first also makes an unknown id a 404 here.
         val ownerErrors = body.ownerId?.let { owners.errorsFor(it, stored = risks.get(riskId).ownerId) }.orEmpty()
         return risks.update(riskId, body.toInput(), body.version, ownerErrors)
@@ -130,20 +132,26 @@ class RiskController(
     @PostMapping("/risks/{riskId}/scenario-draft")
     fun scenarioDraft(@PathVariable riskId: UUID): RiskScenarioDraftView = scenarioDrafts.draft(riskId)
 
+    /** Partial change of the descriptive attributes; the server reads the current version (see [RiskService.patch]). */
+    @RequiresPermission("risk", "edit")
+    @PatchMapping("/risks/{riskId}")
+    fun patch(@PathVariable("riskId") riskId: UUID, @RequestBody body: RiskPatch): RiskView = risks.patch(riskId, body)
+
+    // The body is optional on `/treated` and `/reopen`: without a version the current one is used.
     @RequiresPermission("risk", "edit")
     @PostMapping("/risks/{riskId}/treated")
-    fun markTreated(@PathVariable riskId: UUID, @RequestBody body: RiskStatusChange): RiskView =
-        risks.markTreated(riskId, body.checkedVersion())
+    fun markTreated(@PathVariable("riskId") riskId: UUID, @RequestBody(required = false) body: RiskStatusChange?): RiskView =
+        risks.markTreated(riskId, (body ?: RiskStatusChange()).checkedVersion())
 
     @RequiresPermission("risk", "edit")
     @PostMapping("/risks/{riskId}/archive")
-    fun archive(@PathVariable riskId: UUID, @RequestBody body: RiskArchive): RiskView =
+    fun archive(@PathVariable("riskId") riskId: UUID, @RequestBody body: RiskArchive): RiskView =
         risks.archive(riskId, body.version, body.reason)
 
     @RequiresPermission("risk", "edit")
     @PostMapping("/risks/{riskId}/reopen")
-    fun reopen(@PathVariable riskId: UUID, @RequestBody body: RiskStatusChange): RiskView =
-        risks.reopen(riskId, body.checkedVersion())
+    fun reopen(@PathVariable("riskId") riskId: UUID, @RequestBody(required = false) body: RiskStatusChange?): RiskView =
+        risks.reopen(riskId, (body ?: RiskStatusChange()).checkedVersion())
 }
 
 internal const val MAX_PAGE_SIZE = 100
