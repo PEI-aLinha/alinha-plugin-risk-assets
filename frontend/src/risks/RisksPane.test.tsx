@@ -22,7 +22,7 @@ describe('RisksPage in the assistant pane', () => {
     )
 
     const line = await screen.findByTestId('exposure-summary')
-    const text = (line.textContent ?? '').replace(/[  ]/g, ' ')
+    const text = (line.textContent ?? '').replace(/\s/g, ' ')
     expect(text).toContain('Exposição estimada: 11 000 €–125 000 €')
     expect(text).toContain('3 riscos')
     expect(text).not.toContain('Não é calculada')
