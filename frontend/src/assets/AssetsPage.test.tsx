@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '@alinha/plugin-sdk'
 import { ClientAssetsPage, ConsultantAssetsPage } from './AssetsPage'
 import { page } from '../test/fixtures'
-import { ASSET_LIST, ERP, NAS, SERVICE_LIST, inventory } from '../test/assetFixtures'
+import { ASSET_LIST, ERP, NAS, SERVICE_LIST, asset, inventory } from '../test/assetFixtures'
 import { CONSULTANT, RESPONSIBLE, fakeApi, renderWithHost } from '../test/renderWithHost'
 
 const CLIENT_URL = '/org/acme/assets'
@@ -36,6 +36,21 @@ describe('AssetsPage (Designated Officer)', () => {
     expect(erp).toHaveTextContent('Equipa de TI')
     expect(erp).toHaveTextContent('Alta')
     expect(nas).toHaveTextContent('—')
+  })
+
+  it('shows a vendor\'s next review and marks it when it is overdue', async () => {
+    const late = asset('a3', 'Contabilista', { type: 'vendor', nextReviewOn: '2020-01-02' })
+    const soon = asset('a4', 'Hospedagem', { type: 'vendor', nextReviewOn: '2999-03-31' })
+    client(inventory({ [ASSET_LIST]: page([ERP, late, soon]) }))
+
+    await screen.findByRole('table', { name: 'Ativos da organização' })
+    const [erp, lateRow, soonRow] = rows()
+    expect(lateRow).toHaveTextContent('Fornecedor')
+    expect(lateRow).toHaveTextContent('Próxima revisão: 02/01/2020')
+    expect(lateRow).toHaveTextContent('Revisão atrasada')
+    expect(soonRow).toHaveTextContent('Próxima revisão: 31/03/2999')
+    expect(soonRow).not.toHaveTextContent('Revisão atrasada')
+    expect(erp).not.toHaveTextContent('Próxima revisão')
   })
 
   it('offers "Adicionar ativo" only to who can create assets', async () => {
@@ -144,5 +159,28 @@ describe('AssetsPage (consultant)', () => {
     await waitFor(() => expect(queryClient.isFetching()).toBe(0))
 
     expect(within(screen.getByRole('dialog', { name: 'ERP' })).getByRole('textbox', { name: 'Responsável' })).toHaveValue('Rui Santos')
+  })
+})
+
+describe('AssetsPage AI questions', () => {
+  const reply = { id: 'c1', messages: [{ role: 'assistant', text: 'O ERP merece mais atenção.', sources: [], organizationSources: [], notAnswered: false, heldForReview: false, createdAt: '2026-12-14T10:00:00Z' }] }
+  const withAssistant = () => inventory({ 'POST /assistant/conversations': { id: 'c1', messages: [] }, '/assistant/conversations/c1/messages': reply })
+
+  it('sends the question clicked to the assistant', async () => {
+    const api = fakeApi(withAssistant())
+    renderWithHost(<ClientAssetsPage />, { url: CLIENT_URL, host: { api, can: RESPONSIBLE } })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Que ativos merecem atenção?' }))
+
+    expect(await screen.findByText('O ERP merece mais atenção.')).toBeInTheDocument()
+    const [, init] = api.mock.calls.find(([path]) => path === '/assistant/conversations/c1/messages')!
+    expect(JSON.parse((init as RequestInit).body as string).text).toMatch(/Que ativos da minha organização/)
+  })
+
+  it('does not offer it to someone who may not use the assistant', async () => {
+    client(withAssistant(), CLIENT_URL, (resource, action) => resource !== 'conversation' && RESPONSIBLE(resource, action))
+
+    await screen.findByRole('table', { name: 'Ativos da organização' })
+    expect(screen.queryByRole('button', { name: 'Que ativos merecem atenção?' })).not.toBeInTheDocument()
   })
 })

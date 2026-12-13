@@ -66,6 +66,14 @@ class InventoryExportTest {
     }
 
     @Test
+    fun `a vendor is exported in the Fornecedor category`() {
+        val token = bearer("responsible", UUID.randomUUID())
+        mvc.createAsset(token, name = "Fornecedor de TI", type = "vendor", nextReviewOn = "2027-03-01")
+
+        assertThat(rows(exportAs(token)).last()).isEqualTo("\"Ativo\";\"Fornecedor de TI\";\"Fornecedor\";\"\";\"Rui\";\"Alta\";\"\"")
+    }
+
+    @Test
     fun `only the current organization's services and assets are exported`() {
         val tenantA = UUID.randomUUID()
         val tenantB = UUID.randomUUID()

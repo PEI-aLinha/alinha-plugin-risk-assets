@@ -101,6 +101,44 @@ class AssetApiTest {
     }
 
     @Test
+    fun `a vendor keeps its next review date, which is audited by field name only`() {
+        val id = mvc.createAsset(analyst, "Fornecedor de TI", type = "vendor", nextReviewOn = "2027-03-01")
+        mvc.get("$ASSETS/$id") { header("Authorization", "Bearer $analyst") }.andExpect {
+            status { isOk() }
+            jsonPath("$.type") { value("vendor") }
+            jsonPath("$.nextReviewOn") { value("2027-03-01") }
+        }
+
+        put(
+            id,
+            """{"version":0,"name":"Fornecedor de TI","type":"vendor","owner":"Rui","criticality":"high","serviceIds":[],"nextReviewOn":"2027-09-15"}""",
+        ).andExpect {
+            status { isOk() }
+            jsonPath("$.nextReviewOn") { value("2027-09-15") }
+        }
+        assertThat(auditRows("asset.updated")).singleElement().satisfies({
+            assertThat(it["details"].toString()).contains("nextReviewOn").doesNotContain("2027-09-15", "2027-03-01")
+        })
+        assertThat(auditRows("asset.created").single()["details"].toString()).doesNotContain("2027-03-01")
+
+        put(
+            id,
+            """{"version":1,"name":"Fornecedor de TI","type":"server","owner":"Rui","criticality":"high","serviceIds":[],"nextReviewOn":"2027-09-15"}""",
+        ).andExpect {
+            status { isOk() }
+            jsonPath("$.nextReviewOn") { value(null) }
+        }
+    }
+
+    @Test
+    fun `an asset that is not a vendor has no next review date`() {
+        post("""{"name":"Switch","type":"network","owner":"Rui","criticality":"low","nextReviewOn":"2027-03-01"}""").andExpect {
+            status { isCreated() }
+            jsonPath("$.nextReviewOn") { value(null) }
+        }
+    }
+
+    @Test
     fun `without serviceIds an asset has none`() {
         post("""{"name":"Switch","type":"network","owner":"Rui","criticality":"low"}""").andExpect {
             status { isCreated() }

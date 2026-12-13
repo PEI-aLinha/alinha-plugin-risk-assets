@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Download, ShieldAlert } from 'lucide-react'
 import { useSearchParams } from 'react-router'
 import { useHost, useUserNames } from '@alinha/plugin-sdk'
-import { Button, Checkbox, EmptyState, ErrorState, Note, PageHeader, Segmented, SkeletonRows, type MatrixCell } from '@alinha/ui'
+import { Button, Checkbox, EmptyState, ErrorState, Note, PageHeader, Segmented, SkeletonRows, usePaneMode, type MatrixCell } from '@alinha/ui'
 import { downloadCsv, risksCsv } from './exportRisks'
 import { MatrixCard } from './MatrixCard'
 import { NextAction } from './NextAction'
@@ -13,9 +13,16 @@ import { RiskWizard } from './RiskWizard'
 import { RoadmapFrameworkPicker } from './RoadmapFrameworkPicker'
 import { RoadmapRaised } from './RoadmapRaised'
 import { SeverestRisk } from './SeverestRisk'
-import { useAllAssets, useAllRisks, useRiskMatrix, useRoadmap } from './queries'
+import { useAllAssets, useAllRisks, useRiskExposureSummary, useRiskMatrix, useRoadmap } from './queries'
 import { ROADMAP_PARAM, RoadmapFrameworkContext } from './roadmapFramework'
-import { ASSET_REMOVED, STATUS_LABEL, WHOLE_ORGANIZATION, type Risk } from './types'
+import { ASSET_REMOVED, STATUS_LABEL, euros, WHOLE_ORGANIZATION, type Risk, type RiskExposureSummary } from './types'
+import { PageAi, type AiQuestion } from '../PageAi'
+import { IntegrationSuggestions } from '../suggestions/IntegrationSuggestions'
+
+const AI_QUESTIONS: readonly [AiQuestion, ...AiQuestion[]] = [
+  { label: 'Explicar os riscos com IA', question: 'Explica-me, em poucas frases e em linguagem simples, quais são os riscos mais graves da minha organização e porque é que importam.' },
+  { label: 'Que risco tratar primeiro?', question: 'Dos riscos registados na minha organização, qual devo tratar primeiro e porquê?' },
+]
 
 /**
  * The organization's risk register (FR36, US36). The consultant registers and edits risks; the Designated Officer
@@ -36,6 +43,7 @@ export function RisksPage() {
 
 function RiskRegister() {
   const { can, organization } = useHost()
+  const inPane = usePaneMode()
   const canEdit = can('risk', 'edit')
   const [params, setParams] = useSearchParams()
   const showArchived = canEdit && params.get('archived') === '1'
@@ -46,6 +54,7 @@ function RiskRegister() {
   // Owners by name from the core's directory, so a former member keeps a label (risk-assets#26).
   const owners = useUserNames(risks.data?.map((r) => r.ownerId) ?? [])
   const roadmap = useRoadmap()
+  const exposure = useRiskExposureSummary(risks.data != null)
   /** The risk just saved and each action's rank before the save, for the "moved up the roadmap" message. */
   const [saved, setSaved] = useState<{ risk: Risk; ranksBefore: Record<string, number> } | null>(null)
 
@@ -132,11 +141,13 @@ function RiskRegister() {
       <h2 id="risk-list" className="text-[1.125rem] font-bold text-ink">
         {canEdit ? 'Riscos registados' : 'O que pode correr mal'} · {all.length}
       </h2>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 max-w-full">
+        <div className={inPane ? 'min-w-0 max-w-full overflow-x-auto' : undefined}>
         <Segmented<StatusFilter> ariaLabel="Filtrar por estado" value={statusFilter}
           onChange={(v) => update((p) => (v === 'all' ? p.delete('status') : p.set('status', v)))}
           options={STATUS_FILTERS.filter((f) => f.value !== 'archived' || showArchived)} />
-        {canEdit && (
+        </div>
+        {canEdit && !inPane && (
           <Checkbox label="Mostrar riscos arquivados" checked={showArchived}
             onChange={(e) => update((p) => {
               if (e.target.checked) p.set('archived', '1')
@@ -150,7 +161,7 @@ function RiskRegister() {
       <RiskTable risks={shown} names={names} highlightId={active[0]?.id ?? null} onOpen={openRisk} forClient={!canEdit}
         empty={<p className="p-6 text-center text-ink-soft">Nenhum risco neste quadrado da matriz.</p>} />
       {(selected || statusFilter !== 'all') && (
-        <p className="text-[0.8125rem] text-muted">A mostrar {shown.length} de {all.length} riscos (filtro).</p>
+        <p className="text-[0.8125rem] text-muted pane-hide">A mostrar {shown.length} de {all.length} riscos (filtro).</p>
       )}
     </section>
   )
@@ -159,8 +170,10 @@ function RiskRegister() {
   return (
     <>
       {header}
-      {!canEdit && <Note className="mb-6">Só de leitura: se algo não estiver certo, fale com a sua consultora.</Note>}
-      {canEdit && (
+      {all.length > 0 && <PageAi questions={AI_QUESTIONS} />}
+      <IntegrationSuggestions kind="risk" />
+      {!canEdit && !inPane && <Note className="mb-6">Só de leitura: se algo não estiver certo, fale com a sua consultora.</Note>}
+      {canEdit && !inPane && (
         <RoadmapFrameworkPicker current={roadmap.data?.framework ?? params.get(ROADMAP_PARAM) ?? undefined}
           onChange={(framework) => {
             // The ranks kept for the "moved up" notice belong to the roadmap shown until now.
@@ -168,7 +181,7 @@ function RiskRegister() {
             update((p) => p.set(ROADMAP_PARAM, framework))
           }} />
       )}
-      {canEdit && roadmap.data?.rankingApplied === false && (
+      {canEdit && !inPane && roadmap.data?.rankingApplied === false && (
         <Note className="mb-6">
           Neste momento não foi possível ordenar o roadmap pelos riscos, por isso as ações aparecem pela ordem planeada.
           Atualize a página daqui a pouco.
@@ -180,14 +193,15 @@ function RiskRegister() {
           {canEdit ? 'Comece pelos ativos de criticidade alta.' : 'A sua consultora ainda não registou riscos da organização.'}
         </EmptyState>
       ) : (
-        <div className="flex flex-col gap-6">
-          {canEdit && saved && (
+        <div className={inPane ? 'flex flex-col gap-3' : 'flex flex-col gap-6'}>
+          {canEdit && !inPane && saved && (
             <RoadmapRaised key={`${saved.risk.id}-${saved.risk.version}`} risk={saved.risk} ranksBefore={saved.ranksBefore}
               onDismiss={() => setSaved(null)} />
           )}
-          {canEdit && <NextAction risks={active} onOpen={openRisk} />}
-          {active.length > 0 && <SeverestRisk risks={active} assetName={names.asset(active[0])} onOpen={openRisk} forClient={!canEdit} />}
-          {canEdit ? <>{heatMap}{table}</> : <>{table}{heatMap}</>}
+          {exposure.data && <ExposureSummaryLine summary={exposure.data} />}
+          {canEdit && !inPane && <NextAction risks={active} onOpen={openRisk} />}
+          {active.length > 0 && !inPane && <SeverestRisk risks={active} assetName={names.asset(active[0])} onOpen={openRisk} forClient={!canEdit} />}
+          {inPane ? table : canEdit ? <>{heatMap}{table}</> : <>{table}{heatMap}</>}
         </div>
       )}
       {open && canEdit && <RiskEditDrawer key={`${open.id}-${open.version}`} risk={open} matrix={matrix.data} onClose={closeAfterSave} />}
@@ -196,6 +210,34 @@ function RiskRegister() {
       )}
       {wizard && <RiskWizard matrix={matrix.data} assetId={params.get('asset')} onClose={closeAfterSave} />}
     </>
+  )
+}
+
+/** The total of the company's own estimates over the open risks; says so when none has one yet. */
+function ExposureSummaryLine({ summary }: { summary: RiskExposureSummary }) {
+  const { withEstimate, openRisks, withMitigationCost, mitigationTotalEur } = summary
+  if (usePaneMode()) {
+    return (
+      <p className="text-[0.9375rem] text-ink" data-testid="exposure-summary">
+        {withEstimate > 0 && <><span className="font-bold">Exposição estimada: {euros(summary.minTotalEur)}–{euros(summary.maxTotalEur)}</span> · </>}
+        {openRisks} {openRisks === 1 ? 'risco' : 'riscos'}
+      </p>
+    )
+  }
+  return (
+    <p className="text-[0.9375rem] text-ink" data-testid="exposure-summary">
+      <span className="font-bold">Exposição estimada total: </span>
+      {withEstimate === 0
+        ? `ainda sem estimativas, em 0 de ${openRisks} riscos`
+        : `entre ${euros(summary.minTotalEur)} e ${euros(summary.maxTotalEur)}, em ${withEstimate} de ${openRisks} riscos com estimativa`}
+      <span className="block text-[0.8125rem] text-muted">Soma das estimativas da própria empresa aos riscos por tratar. Não é calculada pelo sistema.</span>
+      {withMitigationCost > 0 && (
+        <span className="mt-1 block" data-testid="mitigation-summary">
+          <span className="font-bold">Custo previsto dos tratamentos: </span>
+          {euros(mitigationTotalEur)}, em {withMitigationCost} {withMitigationCost === 1 ? 'risco' : 'riscos'}
+        </span>
+      )}
+    </p>
   )
 }
 

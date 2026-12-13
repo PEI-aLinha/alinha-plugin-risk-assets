@@ -85,6 +85,18 @@ class RiskEntity(
     @Column(name = "residual_impact")
     var residualImpact: Int? = risk.residualImpact
         protected set
+    @Column(name = "exposure_min_eur")
+    var exposureMinEur: Int? = risk.exposureMinEur
+        protected set
+    @Column(name = "exposure_max_eur")
+    var exposureMaxEur: Int? = risk.exposureMaxEur
+        protected set
+    @Column(name = "mitigation_cost_eur")
+    var mitigationCostEur: Int? = risk.mitigationCostEur
+        protected set
+    @Column(name = "mitigation_due_on")
+    var mitigationDueOn: LocalDate? = risk.mitigationDueOn
+        protected set
     @Enumerated(EnumType.STRING)
     var status: RiskStatus = RiskLifecycle.fromTreatment(risk.treatment)
         protected set
@@ -112,7 +124,8 @@ class RiskEntity(
     fun toData() = RiskData(
         assetId, threat, vulnerability, likelihood, impact, treatment, ownerId, acceptanceJustification, plainLanguage,
         actionIds, description = description, reviewMonths = reviewMonths, residualLikelihood = residualLikelihood,
-        residualImpact = residualImpact,
+        residualImpact = residualImpact, exposureMinEur = exposureMinEur, exposureMaxEur = exposureMaxEur,
+        mitigationCostEur = mitigationCostEur, mitigationDueOn = mitigationDueOn,
     )
 
     /**
@@ -135,6 +148,8 @@ class RiskEntity(
             "actions".takeIf { before.actionIds != linkedIds },
             "description".takeIf { before.description != risk.description },
             "reviewMonths".takeIf { before.reviewMonths != risk.reviewMonths },
+            "exposure".takeIf { before.exposureMinEur != risk.exposureMinEur || before.exposureMaxEur != risk.exposureMaxEur },
+            "mitigation".takeIf { before.mitigationCostEur != risk.mitigationCostEur || before.mitigationDueOn != risk.mitigationDueOn },
             "residual".takeIf {
                 before.residualLikelihood != risk.residualLikelihood || before.residualImpact != risk.residualImpact
             },
@@ -155,6 +170,10 @@ class RiskEntity(
         reviewMonths = risk.reviewMonths
         residualLikelihood = risk.residualLikelihood
         residualImpact = risk.residualImpact
+        exposureMinEur = risk.exposureMinEur
+        exposureMaxEur = risk.exposureMaxEur
+        mitigationCostEur = risk.mitigationCostEur
+        mitigationDueOn = risk.mitigationDueOn
         status = RiskLifecycle.onSave(status, before.treatment, risk.treatment)
         if (before.actionIds != linkedIds) linkActions(links)
         updatedAt = at

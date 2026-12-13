@@ -14,6 +14,8 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.ProblemDetail
 import org.springframework.web.ErrorResponseException
 import org.testcontainers.postgresql.PostgreSQLContainer
+import pt.alinha.pluginapi.OrganizationProfileDescriber
+import pt.alinha.pluginapi.OrganizationProfileDescription
 import pt.alinha.pluginapi.TenantId
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -22,6 +24,14 @@ import pt.alinha.core.access.internal.AccessWebConfig
 import pt.alinha.core.access.internal.RequiresPermissionInterceptor
 import pt.alinha.core.access.internal.RolePermissionRegistry
 import pt.alinha.core.access.internal.SecurityConfig
+import pt.alinha.core.aigateway.AiDraft
+import pt.alinha.core.aigateway.AiGateway
+import pt.alinha.core.aigateway.AiQuestionRequest
+import pt.alinha.core.aigateway.AiRequest
+import pt.alinha.core.aigateway.AiRiskScenario
+import pt.alinha.core.aigateway.AiRiskScenarioRequest
+import pt.alinha.core.aigateway.AiTask
+import pt.alinha.core.audit.AuditTrail
 import pt.alinha.core.audit.internal.AuditActor
 import pt.alinha.core.audit.internal.JpaAuditTrail
 import pt.alinha.core.compliance.RoadmapActionRef
@@ -70,13 +80,25 @@ import pt.alinha.riskassets.internal.web.RiskProblems
     AssetInventory::class, AssetController::class,
     InventoryExport::class, InventoryExportController::class,
     RiskService::class, RiskController::class, RiskProblems::class, RiskOwners::class,
+    SuggestionService::class, pt.alinha.riskassets.internal.web.SuggestionController::class,
     RiskAssetsApiService::class, AssetAssistantContext::class, RiskAssistantContext::class, RiskAssetsBriefing::class,
     ListAssetsTool::class, GetAssetTool::class, ListCriticalServicesTool::class, ListRisksTool::class,
-    InventoryAssistantActions::class,
+    InventoryAssistantActions::class, ListIntegrationSuggestionsTool::class, SuggestionAssistantActions::class,
+    ProfileSuggestionIntake::class, RiskScenarioDraftService::class,
+    pt.alinha.core.aigateway.internal.AiProblems::class,
 )
 class RiskAssetsTestApplication {
     @Bean
     fun fakeMembership(tenants: TenantContext) = FakeMembership(tenants)
+
+    @Bean
+    fun aiServiceProperties() = pt.alinha.core.aigateway.internal.AiServiceProperties()
+
+    @Bean
+    fun fakeAiGateway(audit: AuditTrail) = FakeAiGateway(audit)
+
+    @Bean
+    fun fakeProfile(tenants: TenantContext) = FakeProfileDescriber(tenants)
 
     @Bean
     fun fakeRoadmap(tenants: TenantContext) = FakeRoadmap(tenants)
@@ -159,6 +181,48 @@ class FakeMembership(private val tenants: TenantContext) : TenantMembership {
     override fun revokeInvitation(invitationId: UUID) = throw UnsupportedOperationException()
     override fun acceptForCurrentUser(token: String): TenantId = throw UnsupportedOperationException()
     override fun removeAnalyst(subject: String) = throw UnsupportedOperationException()
+}
+
+/**
+ * The AI Gateway, without the AI Service: [scenario] is what the risk-scenario draft answers (or [failure] is thrown), and
+ * [requests] keeps what the plugin asked. [recordProvenance] writes the same audit entry as the core's gateway.
+ */
+class FakeAiGateway(private val audit: AuditTrail) : AiGateway {
+    val requests = java.util.concurrent.CopyOnWriteArrayList<AiRiskScenarioRequest>()
+    @Volatile var scenario = AiRiskScenario(
+        "O servidor fica cifrado e a empresa perde o acesso aos ficheiros durante dias.", 8000, 40000,
+        "Guardar uma cópia fora do servidor.", 1800,
+    )
+    @Volatile var failure: RuntimeException? = null
+
+    override fun draftRiskScenario(request: AiRiskScenarioRequest): AiDraft {
+        requests += request
+        failure?.let { throw it }
+        return AiDraft(
+            text = "Cenário", model = "fake-model", promptVersion = "risk-scenario.v1", sources = emptyList(),
+            generatedAt = java.time.Instant.parse("2026-12-13T10:00:00Z"), riskScenario = scenario,
+        )
+    }
+
+    override fun recordProvenance(draft: AiDraft, task: AiTask, entityType: String, entityId: String) {
+        audit.record("ai.draft.created", entityType, entityId, mapOf("task" to task.wireName), draft.provenance())
+    }
+
+    override fun draft(request: AiRequest): AiDraft = throw UnsupportedOperationException()
+    override fun requestDraft(request: AiRequest, requestedBy: String, entityType: String, entityId: String) =
+        throw UnsupportedOperationException()
+    override fun ask(request: AiQuestionRequest): AiDraft = throw UnsupportedOperationException()
+}
+
+/** The organization plugin's profile, without the organization plugin: tests give a tenant a profile with [set]. */
+class FakeProfileDescriber(private val tenants: TenantContext) : OrganizationProfileDescriber {
+    private val profiles = ConcurrentHashMap<TenantId, OrganizationProfileDescription>()
+
+    fun set(tenant: UUID, profile: OrganizationProfileDescription) {
+        profiles[TenantId(tenant)] = profile
+    }
+
+    override fun describe(): OrganizationProfileDescription? = profiles[tenants.current()]
 }
 
 /**

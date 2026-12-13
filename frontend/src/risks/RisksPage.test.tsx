@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiError } from '@alinha/plugin-sdk'
 import { RisksPage } from './RisksPage'
 import { ANA, ASSETS, MATRIX, MATRIX_5X5, OWNERS, RISKS, ROADMAP, USER_NAMES, page, risk } from '../test/fixtures'
-import { RESPONSIBLE, fakeApi, renderWithHost, SAVE_WAIT_MS } from '../test/renderWithHost'
+import { CONSULTANT, RESPONSIBLE, fakeApi, renderWithHost, SAVE_WAIT_MS } from '../test/renderWithHost'
 
 /** A Designated Officer once the roadmap is validated (assessment#8): reads it too. */
 const VALIDATED = (resource: string, action = 'read') => (resource === 'roadmap' && action === 'read') || RESPONSIBLE(resource, action)
@@ -24,6 +24,63 @@ const routes = (over: Record<string, unknown> = {}) => ({
 const rows = () => within(screen.getByRole('table', { name: /Riscos registados/ })).getAllByRole('row').slice(1)
 
 describe('RisksPage', () => {
+  it('shows the total of the own exposure estimates above the register, formatted pt-PT', async () => {
+    const withExposure = [{ ...RISKS[0], exposureMinEur: 1000, exposureMaxEur: 25000 }, RISKS[1], RISKS[2]]
+    renderWithHost(<RisksPage />, {
+      host: {
+        api: fakeApi(routes({
+          [LIST]: page(withExposure),
+          '/risk-assets/risks/exposure-summary': { minTotalEur: 11000, maxTotalEur: 125000, withEstimate: 2, openRisks: 3, mitigationTotalEur: 7500, withMitigationCost: 2 },
+        })),
+      },
+    })
+
+    const line = await screen.findByTestId('exposure-summary')
+    const text = (line.textContent ?? '').replace(/[\u00a0\u202f]/g, ' ')
+    expect(text).toContain('Exposição estimada total: entre 11 000 € e 125 000 €, em 2 de 3 riscos com estimativa')
+    expect(text).toContain('Não é calculada pelo sistema')
+    const [first, second] = rows()
+    expect((first.textContent ?? '').replace(/[\u00a0\u202f]/g, ' ')).toContain('Exposição estimada: entre 1000 € e 25 000 €')
+    expect(second).not.toHaveTextContent('Exposição estimada')
+    expect(await screen.findByTestId('mitigation-summary')).toHaveTextContent(/Custo previsto dos tratamentos:\s*7\s?500\s?€, em 2 riscos/)
+  })
+
+  it('shows what a risk\'s treatment is expected to cost and by when, in the list and in its detail', async () => {
+    const planned = { ...RISKS[0], treatment: 'mitigate' as const, mitigationCostEur: 4500, mitigationDueOn: '2027-03-31' }
+    renderWithHost(<RisksPage />, {
+      url: '/org/acme/risks?risk=r1', host: { can: RESPONSIBLE, api: fakeApi(routes({ [LIST]: page([planned, ...RISKS.slice(1)]) })) },
+    })
+
+    const detail = await screen.findByRole('dialog')
+    expect((detail.textContent ?? '').replace(/[\u00a0\u202f]/g, ' ')).toContain('4500 € até 31/03/2027')
+    expect(within(detail).getByText('Custo e prazo do tratamento')).toBeTruthy()
+  })
+
+  it('says there are no estimates yet instead of a total of zero', async () => {
+    renderWithHost(<RisksPage />, {
+      host: {
+        api: fakeApi(routes({ '/risk-assets/risks/exposure-summary': { minTotalEur: 0, maxTotalEur: 0, withEstimate: 0, openRisks: 3, mitigationTotalEur: 0, withMitigationCost: 0 } })),
+      },
+    })
+    expect(await screen.findByTestId('exposure-summary')).toHaveTextContent('ainda sem estimativas, em 0 de 3 riscos')
+  })
+
+  it('shows the Designated Officer the estimate in the risk\'s detail, as the company\'s own', async () => {
+    const saved = { ...RISKS[0], exposureMinEur: 1000, exposureMaxEur: 25000 }
+    renderWithHost(<RisksPage />, {
+      url: '/org/acme/risks?risk=r1', host: { can: RESPONSIBLE, api: fakeApi(routes({ [LIST]: page([saved, ...RISKS.slice(1)]) })) },
+    })
+    const dialog = await screen.findByRole('dialog')
+    const text = (within(dialog).getByText('Exposição estimada').nextElementSibling?.textContent ?? '').replace(/[\u00a0\u202f]/g, ' ')
+    expect(text).toContain('entre 1000 € e 25 000 € (estimativa da própria empresa)')
+  })
+
+  it('shows no total when the summary cannot be read, and the register still works', async () => {
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(routes()) } })
+    await screen.findByRole('heading', { name: /Riscos registados · 3/ })
+    expect(screen.queryByTestId('exposure-summary')).not.toBeInTheDocument()
+  })
+
   it('lists the risks in the API order, with the level the server sent', async () => {
     // The server's level wins even where the bands would say otherwise: the UI never computes it.
     const odd = [RISKS[0], { ...RISKS[1], level: 'high' as const }, RISKS[2]]
@@ -383,5 +440,28 @@ describe('RisksPage', () => {
     // r1 (high) is expected to be low after its actions: no high risk is left.
     expect(within(levels).getAllByRole('listitem')[0]).toHaveTextContent('0')
     expect(screen.getByText(/Mostra o risco residual previsto/)).toBeInTheDocument()
+  })
+})
+
+describe('RisksPage AI questions', () => {
+  const reply = { id: 'c1', messages: [{ role: 'assistant', text: 'Comece pelo risco de ransomware.', sources: [], organizationSources: [], notAnswered: false, heldForReview: false, createdAt: '2026-12-14T10:00:00Z' }] }
+  const withAssistant = () => routes({ 'POST /assistant/conversations': { id: 'c1', messages: [] }, '/assistant/conversations/c1/messages': reply })
+
+  it('sends the question clicked to the assistant', async () => {
+    const api = fakeApi(withAssistant())
+    renderWithHost(<RisksPage />, { host: { api, can: RESPONSIBLE } })
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Que risco tratar primeiro?' }))
+
+    expect(await screen.findByText('Comece pelo risco de ransomware.')).toBeInTheDocument()
+    const [, init] = api.mock.calls.find(([path]) => path === '/assistant/conversations/c1/messages')!
+    expect(JSON.parse((init as RequestInit).body as string).text).toMatch(/qual devo tratar primeiro/)
+  })
+
+  it('does not offer it to someone who may not use the assistant', async () => {
+    renderWithHost(<RisksPage />, { host: { api: fakeApi(withAssistant()), can: CONSULTANT } })
+
+    await screen.findByRole('table', { name: /Riscos registados/ })
+    expect(screen.queryByRole('button', { name: 'Que risco tratar primeiro?' })).not.toBeInTheDocument()
   })
 })

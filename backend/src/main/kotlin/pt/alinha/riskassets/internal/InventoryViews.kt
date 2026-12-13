@@ -5,6 +5,7 @@ import pt.alinha.riskassets.internal.domain.Criticality
 import pt.alinha.riskassets.internal.persistence.AssetEntity
 import pt.alinha.riskassets.internal.persistence.CriticalServiceEntity
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 data class CriticalServiceView(
@@ -33,6 +34,8 @@ data class AssetView(
     val criticality: Criticality,
     /** Sorted ascending, as the contract promises. */
     val serviceIds: List<UUID>,
+    /** When a vendor is next reviewed; null for any other type. */
+    val nextReviewOn: LocalDate?,
     val createdAt: Instant,
     val updatedAt: Instant,
 )
@@ -41,5 +44,5 @@ data class AssetPage(val items: List<AssetView>, val page: Int, val pageSize: In
 
 internal fun AssetEntity.toView() = AssetView(
     id, version, name, type, description, owner, criticality,
-    services.map { it.id }.sortedBy { it.toString() }, createdAt, updatedAt,
+    services.map { it.id }.sortedBy { it.toString() }, nextReviewOn, createdAt, updatedAt,
 )

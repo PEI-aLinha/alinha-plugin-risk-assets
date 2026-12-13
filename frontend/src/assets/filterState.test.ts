@@ -8,7 +8,7 @@ const service = (id: string, name: string): CriticalService => ({
 })
 
 const asset = (id: string, name: string, over: Partial<Asset> = {}): Asset => ({
-  id, version: 0, name, type: 'server', description: null, owner: 'TI', criticality: 'high', serviceIds: [],
+  id, version: 0, name, type: 'server', description: null, owner: 'TI', criticality: 'high', serviceIds: [], nextReviewOn: null,
   createdAt: '2026-11-20T10:00:00Z', updatedAt: '2026-11-20T10:00:00Z', ...over,
 })
 

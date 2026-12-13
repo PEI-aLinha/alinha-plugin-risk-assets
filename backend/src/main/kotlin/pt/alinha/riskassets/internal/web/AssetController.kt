@@ -33,8 +33,9 @@ data class AssetUpdate(
     val criticality: Criticality? = null,
     val type: AssetType? = null,
     val serviceIds: List<UUID>? = null,
+    val nextReviewOn: java.time.LocalDate? = null,
 ) {
-    fun toInput() = AssetInput(name, description, owner, criticality, type, serviceIds)
+    fun toInput() = AssetInput(name, description, owner, criticality, type, serviceIds, nextReviewOn)
 }
 
 @RestController

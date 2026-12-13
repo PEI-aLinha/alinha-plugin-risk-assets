@@ -216,4 +216,34 @@ class RiskValidatorTest {
         val input = valid.copy(likelihood = 9, impact = 4, residualLikelihood = 9, residualImpact = 1)
         assertThat(RiskValidator.validate(input, matrix, stored = stored)).isInstanceOf(Validation.Valid::class.java)
     }
+
+    @Test
+    fun `the exposure estimate needs both values, whole euros up to a thousand million, minimum not above maximum`() {
+        assertThat(errorsOf(valid.copy(exposureMinEur = 5))).containsExactly("exposureMaxEur")
+        assertThat(errorsOf(valid.copy(exposureMaxEur = 5))).containsExactly("exposureMinEur")
+        assertThat(errorsOf(valid.copy(exposureMinEur = 9, exposureMaxEur = 5))).containsExactly("exposureMaxEur")
+        assertThat(errorsOf(valid.copy(exposureMinEur = -1, exposureMaxEur = 5))).containsExactly("exposureMinEur")
+        assertThat(errorsOf(valid.copy(exposureMinEur = 0, exposureMaxEur = 1_000_000_001))).containsExactly("exposureMaxEur")
+        val risk = (RiskValidator.validate(valid.copy(exposureMinEur = 0, exposureMaxEur = 1_000_000_000), matrix) as Validation.Valid).value
+        assertThat(risk.exposureMaxEur).isEqualTo(1_000_000_000)
+    }
+
+    @Test
+    fun `the cost and date of a mitigation are kept for a mitigated risk only, the cost in whole euros up to a thousand million`() {
+        val mitigated = valid.copy(treatment = "mitigate", actionIds = listOf(UUID.randomUUID()))
+        val day = java.time.LocalDate.parse("2027-03-31")
+
+        val kept = (RiskValidator.validate(mitigated.copy(mitigationCostEur = 4500, mitigationDueOn = day), matrix) as Validation.Valid).value
+        assertThat(kept.mitigationCostEur).isEqualTo(4500)
+        assertThat(kept.mitigationDueOn).isEqualTo(day)
+
+        // Another treatment drops them, as the justification is dropped, instead of failing a field the form no longer shows.
+        val accepted = (RiskValidator.validate(valid.copy(treatment = "accept", acceptanceJustification = "O custo é maior", mitigationCostEur = 4500, mitigationDueOn = day), matrix) as Validation.Valid).value
+        assertThat(accepted.mitigationCostEur).isNull()
+        assertThat(accepted.mitigationDueOn).isNull()
+
+        assertThat(errorsOf(mitigated.copy(mitigationCostEur = -1))).containsExactly("mitigationCostEur")
+        assertThat(errorsOf(mitigated.copy(mitigationCostEur = 1_000_000_001))).containsExactly("mitigationCostEur")
+        assertThat(RiskValidator.validate(mitigated.copy(mitigationCostEur = 0), matrix)).isInstanceOf(Validation.Valid::class.java)
+    }
 }

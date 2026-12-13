@@ -1,9 +1,11 @@
+import { parsePtDate } from '@alinha/ui'
 import { csvCell } from '../risks/exportRisks'
+import { shortDate } from '../risks/types'
 import { toInput, validateAsset, type AssetFormValues } from './assetFormModel'
 import { ASSET_TYPE_LABEL, CRITICALITY_OPTIONS, type Asset, type AssetInput, type AssetType, type Criticality, type CriticalService } from './types'
 
 /** The columns of the export and of the import template, so a file exported can be imported again. */
-export const ASSET_CSV_HEADERS = ['Nome', 'Tipo', 'Descrição', 'Responsável', 'Criticidade', 'Serviços críticos'] as const
+export const ASSET_CSV_HEADERS = ['Nome', 'Tipo', 'Descrição', 'Responsável', 'Criticidade', 'Serviços críticos', 'Próxima revisão'] as const
 
 /** The most rows one import takes: an SME has tens of assets, and each row is a request. */
 export const MAX_IMPORT_ROWS = 200
@@ -16,6 +18,7 @@ export function assetsCsv(assets: Asset[], services: CriticalService[]): string 
   const rows = assets.map((a) => [
     a.name, ASSET_TYPE_LABEL[a.type], a.description ?? '', a.owner, CRITICALITY_LABEL[a.criticality],
     a.serviceIds.map((id) => services.find((s) => s.id === id)?.name).filter(Boolean).join(SERVICE_SEPARATOR),
+    a.nextReviewOn ? shortDate(a.nextReviewOn) : '',
   ])
   return [[...ASSET_CSV_HEADERS], ...rows].map((r) => r.map(csvCell).join(';')).join('\r\n')
 }
@@ -23,8 +26,9 @@ export function assetsCsv(assets: Asset[], services: CriticalService[]): string 
 /** The template: the header and two example rows that show the accepted values. */
 export function assetTemplateCsv(): string {
   const examples = [
-    ['Servidor de ficheiros', 'Servidor', 'Guarda os documentos da empresa', 'Equipa de TI', 'Alta', ''],
-    ['Programa de faturação', 'Aplicação', '', 'Direção financeira', 'Média', ''],
+    ['Servidor de ficheiros', 'Servidor', 'Guarda os documentos da empresa', 'Equipa de TI', 'Alta', '', ''],
+    ['Programa de faturação', 'Aplicação', '', 'Direção financeira', 'Média', '', ''],
+    ['Empresa de contabilidade', 'Fornecedor', '', 'Direção financeira', 'Média', '', '31/03/2027'],
   ]
   return [[...ASSET_CSV_HEADERS], ...examples].map((r) => r.map(csvCell).join(';')).join('\r\n')
 }
@@ -111,9 +115,13 @@ export function planImport(text: string, services: CriticalService[]): ImportPla
       if (id) serviceIds.push(id)
       else problems.push(`o serviço crítico "${name}" não existe`)
     }
+    const reviewText = cell(r, 'Próxima revisão')
+    const nextReviewOn = reviewText ? parsePtDate(reviewText) : ''
+    if (nextReviewOn === null) problems.push('a próxima revisão deve ser uma data, por exemplo 31/03/2027')
     const values: AssetFormValues = {
       name: cell(r, 'Nome'), type: type ?? '', description: cell(r, 'Descrição'), owner: cell(r, 'Responsável'),
       criticality: criticality ?? 'high', serviceIds: [...new Set(serviceIds)],
+      nextReviewOn: nextReviewOn ?? '',
     }
     problems.push(...Object.values(validateAsset(values)))
     if (!criticality) problems.push('a criticidade deve ser Alta, Média ou Baixa')

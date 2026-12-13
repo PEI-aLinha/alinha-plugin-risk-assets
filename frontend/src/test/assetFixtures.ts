@@ -9,7 +9,7 @@ export const BILLING: CriticalService = {
 export const PRODUCTION: CriticalService = { ...BILLING, id: 's2', name: 'Produção', owner: 'Diretor de produção' }
 
 export const asset = (id: string, name: string, over: Partial<Asset> = {}): Asset => ({
-  id, version: 1, name, type: 'server', description: null, owner: 'Equipa de TI', criticality: 'high', serviceIds: [],
+  id, version: 1, name, type: 'server', description: null, owner: 'Equipa de TI', criticality: 'high', serviceIds: [], nextReviewOn: null,
   createdAt: '2026-11-20T10:00:00Z', updatedAt: '2026-11-20T10:00:00Z', ...over,
 })
 export const ERP = asset('a1', 'ERP', { type: 'application', serviceIds: ['s1', 's2'] })
