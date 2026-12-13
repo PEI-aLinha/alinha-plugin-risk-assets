@@ -100,7 +100,7 @@ function AssetCard({ asset, services }: { asset: Asset; services: CriticalServic
       <div className="flex items-start gap-3" data-testid="pane-asset-row">
         <div className="min-w-0 flex-1">
           <p className="font-bold">{asset.name}</p>
-          <p className="text-[0.8125rem] text-ink-soft">{ASSET_TYPE_LABEL[asset.type]} · {serviceNames(asset, services)}</p>
+          <p className="text-[0.8125rem] text-ink-soft">{[ASSET_TYPE_LABEL[asset.type], serviceNames(asset, services)].filter((part) => part !== '—').join(' · ')}</p>
           {isReviewOverdue(asset) && <VendorReview asset={asset} />}
           <p className="mt-0.5 text-xs text-muted">{asset.owner}</p>
         </div>
