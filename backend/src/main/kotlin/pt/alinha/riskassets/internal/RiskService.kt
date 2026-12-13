@@ -35,6 +35,9 @@ internal const val RISK_ENTITY_TYPE = "risk"
 private const val NOTHING_TO_CHANGE = "Indique o que quer mudar no risco."
 private const val RELOAD = "Recarregue a página e volte a fazer as alterações."
 
+/** Statuses that leave the exposure total: the risk is dealt with or gone. */
+private val CLOSED = setOf(RiskStatus.TREATED, RiskStatus.ARCHIVED)
+
 /** Highest score first; among equal scores, the one changed most recently. `id` keeps pages stable. */
 private val REGISTER_ORDER = Sort.by(Sort.Order.desc("score"), Sort.Order.desc("updatedAt"), Sort.Order.asc("id"))
 
@@ -65,6 +68,22 @@ class RiskService(
         val request = PageRequest.of(page, pageSize, REGISTER_ORDER)
         val result = if (includeArchived) risks.findAllBy(request) else risks.findAllByStatusNot(RiskStatus.ARCHIVED, request)
         return RiskPageView(result.content.map { it.toView(matrix, today()) }, page, pageSize, result.totalElements)
+    }
+
+    /** Sums the estimates of the open risks, those neither treated nor archived; same release rule as the register. */
+    @Transactional(readOnly = true)
+    fun exposureSummary(): RiskExposureSummaryView {
+        requireReleased()
+        val open = risks.findAllByStatusNotIn(CLOSED)
+        val estimated = open.filter { it.exposureMinEur != null && it.exposureMaxEur != null }
+        return RiskExposureSummaryView(
+            minTotalEur = estimated.sumOf { it.exposureMinEur!!.toLong() },
+            maxTotalEur = estimated.sumOf { it.exposureMaxEur!!.toLong() },
+            withEstimate = estimated.size,
+            openRisks = open.size,
+            mitigationTotalEur = open.sumOf { (it.mitigationCostEur ?: 0).toLong() },
+            withMitigationCost = open.count { it.mitigationCostEur != null },
+        )
     }
 
     @Transactional(readOnly = true)

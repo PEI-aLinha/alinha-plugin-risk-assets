@@ -4,9 +4,11 @@ import { CirclePlus, Download, Layers, Plus, Upload } from 'lucide-react'
 import { useHost } from '@alinha/plugin-sdk'
 import {
   Avatar, Button, CriticalityBadge, DataTable, EmptyState, ErrorState, Note, PageHeader, RiskBadge, Segmented,
-  SkeletonRows, initialsOf, type ColumnDef,
+  SkeletonRows, initialsOf, usePaneMode, type ColumnDef,
 } from '@alinha/ui'
+import { PageAi, type AiQuestion } from '../PageAi'
 import { useAllRisks } from '../risks/queries'
+import { IntegrationSuggestions } from '../suggestions/IntegrationSuggestions'
 import type { Risk } from '../risks/types'
 import { AssetDrawer } from './AssetDrawer'
 import { assetsCsv } from './assetCsv'
@@ -19,7 +21,13 @@ import { AssetFilters } from './AssetFilters'
 import { BulkBar } from './BulkBar'
 import { FILTER_KEYS, applyFilters, readFilters, serviceNames, type AssetFilterState } from './filterState'
 import { useAllAssets, useAllServices } from './queries'
+import { VendorReview, isReviewOverdue } from './vendorReview'
 import { ASSET_TYPE_LABEL, type Asset, type CriticalService } from './types'
+
+const AI_QUESTIONS: readonly [AiQuestion, ...AiQuestion[]] = [
+  { label: 'Resumir o inventário com IA', question: 'Resume-me, em poucas frases e em linguagem simples, os ativos da minha organização e os serviços críticos de que dependem.' },
+  { label: 'Que ativos merecem atenção?', question: 'Que ativos da minha organização merecem mais atenção e porquê?' },
+]
 
 type Area = 'client' | 'consultant'
 
@@ -54,7 +62,7 @@ interface ColumnOptions {
 function columns(services: CriticalService[], { risks, riskLink }: ColumnOptions = {}): ColumnDef<Asset>[] {
   const cols: ColumnDef<Asset>[] = [
     { id: 'name', accessorFn: (a) => a.name, header: 'Ativo', cell: ({ row }) => <span className="font-bold">{row.original.name}</span>, meta: { width: 260 } },
-    { id: 'type', accessorFn: (a) => ASSET_TYPE_LABEL[a.type], header: 'Tipo', cell: (c) => <span className="text-ink-soft">{c.getValue() as string}</span>, meta: { width: 170 } },
+    { id: 'type', accessorFn: (a) => ASSET_TYPE_LABEL[a.type], header: 'Tipo', cell: ({ row, getValue }) => <><span className="text-ink-soft">{getValue() as string}</span><VendorReview asset={row.original} /></>, meta: { width: 170 } },
     { id: 'service', accessorFn: (a) => serviceNames(a, services), header: 'Serviço crítico', cell: (c) => <span className="text-ink-soft">{c.getValue() as string}</span>, meta: { width: 220 } },
     { id: 'owner', accessorFn: (a) => a.owner, header: 'Responsável', cell: ({ row }) => <Person name={row.original.owner} />, meta: { width: 200 } },
     { id: 'criticality', accessorFn: (a) => ['low', 'medium', 'high'].indexOf(a.criticality), header: 'Criticidade', cell: ({ row }) => <CriticalityBadge level={row.original.criticality} />, meta: { width: 120 } },
@@ -86,11 +94,26 @@ function columns(services: CriticalService[], { risks, riskLink }: ColumnOptions
 }
 
 function AssetCard({ asset, services }: { asset: Asset; services: CriticalService[] }) {
+  if (usePaneMode()) {
+    // In the assistant's pane a vendor's review shows only when it is late.
+    return (
+      <div className="flex items-start gap-3" data-testid="pane-asset-row">
+        <div className="min-w-0 flex-1">
+          <p className="font-bold">{asset.name}</p>
+          <p className="text-[0.8125rem] text-ink-soft">{[ASSET_TYPE_LABEL[asset.type], serviceNames(asset, services)].filter((part) => part !== '—').join(' · ')}</p>
+          {isReviewOverdue(asset) && <VendorReview asset={asset} />}
+          <p className="mt-0.5 text-xs text-muted">{asset.owner}</p>
+        </div>
+        <CriticalityBadge level={asset.criticality} />
+      </div>
+    )
+  }
   return (
     <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1">
         <p className="font-bold">{asset.name}</p>
         <p className="text-sm text-ink-soft">{ASSET_TYPE_LABEL[asset.type]} · {serviceNames(asset, services)}</p>
+        <VendorReview asset={asset} />
         <p className="mt-1 text-xs text-muted">{asset.owner}</p>
       </div>
       <CriticalityBadge level={asset.criticality} />
@@ -107,6 +130,7 @@ function AssetCard({ asset, services }: { asset: Asset; services: CriticalServic
  */
 function AssetsPage({ area }: { area: Area }) {
   const { can, organization } = useHost()
+  const inPane = usePaneMode()
   const consultant = area === 'consultant'
   const [params, setParams] = useSearchParams()
   const assets = useAllAssets()
@@ -139,7 +163,7 @@ function AssetsPage({ area }: { area: Area }) {
       actions={canCreate ? <Button icon={<Plus className="size-4" aria-hidden />} onClick={() => update({ new: '1' })}>Adicionar ativo</Button> : undefined}
     />
   )
-  const note = <Note className="mb-6">Este inventário é a base da análise de riscos e da Lista de Ativos que a empresa tem de comunicar ao CNCS.</Note>
+  const note = inPane ? null : <Note className="mb-6">Este inventário é a base da análise de riscos e da Lista de Ativos que a empresa tem de comunicar ao CNCS.</Note>
 
   // Only when there is nothing to show: a failed background read keeps the page (and any open drawer) as it was.
   if ((assets.isError && !assets.data) || (services.isError && !services.data)) {
@@ -154,8 +178,8 @@ function AssetsPage({ area }: { area: Area }) {
   const selected = all.find((a) => a.id === params.get('asset')) ?? null
   // Only the rows shown can stay selected: a bulk action must never reach rows a filter hides.
   const chosen = visible.filter((a) => picked.includes(a.id))
-  const canSelect = !consultant && can('asset', 'edit')
-  const byService = params.get('view') === 'services'
+  const canSelect = !inPane && !consultant && can('asset', 'edit')
+  const byService = !inPane && params.get('view') === 'services'
   const owners = [...new Set(all.map((a) => a.owner))].sort((a, b) => a.localeCompare(b, 'pt'))
   // Without the register, "Sem riscos" would be a claim we cannot make: the column and the map wait for it.
   const riskData = seeRisks ? risks.data ?? undefined : undefined
@@ -164,6 +188,8 @@ function AssetsPage({ area }: { area: Area }) {
     <>
       {header}
       {note}
+      {all.length > 0 && <PageAi questions={AI_QUESTIONS} />}
+      <IntegrationSuggestions kind="asset" />
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <dl className="flex flex-wrap items-baseline gap-x-6 gap-y-2 text-[0.9375rem]" aria-label="Resumo do inventário">
@@ -185,7 +211,7 @@ function AssetsPage({ area }: { area: Area }) {
               </dd>
             </div>
           </dl>
-          <div className="flex flex-wrap items-center gap-2">
+          {!inPane && <div className="flex flex-wrap items-center gap-2">
             {all.length > 0 && (
               <Button variant="secondary" size="sm" icon={<Download className="size-4" aria-hidden />}
                 onClick={() => downloadCsv(`inventario-ativos-${organization?.slug ?? 'organizacao'}.csv`, assetsCsv(visible, allServices))}>
@@ -197,18 +223,18 @@ function AssetsPage({ area }: { area: Area }) {
                 Importar CSV
               </Button>
             )}
-          </div>
+          </div>}
         </div>
 
         {all.length > 0 && (
           <div className="flex flex-wrap items-start gap-2.5">
-            <div className="min-w-0 flex-1 basis-[320px]">
+            <div className="min-w-0 flex-1 basis-[320px] max-w-full">
               <AssetFilters value={filters} assets={all} services={allServices} shown={visible.length}
                 onChange={(n: Partial<AssetFilterState>) => update(n as Record<string, string>)}
                 onClear={() => update(Object.fromEntries(FILTER_KEYS.map((k) => [k, null])))} />
             </div>
-            <Segmented ariaLabel="Vista" value={byService ? 'services' : 'table'} onChange={(v) => update({ view: v === 'table' ? null : v })}
-              options={[{ value: 'table', label: 'Tabela' }, { value: 'services', label: 'Por serviço' }]} />
+            {!inPane && <Segmented ariaLabel="Vista" value={byService ? 'services' : 'table'} onChange={(v) => update({ view: v === 'table' ? null : v })}
+              options={[{ value: 'table', label: 'Tabela' }, { value: 'services', label: 'Por serviço' }]} />}
           </div>
         )}
 
@@ -225,6 +251,7 @@ function AssetsPage({ area }: { area: Area }) {
           <ServiceMap assets={visible} services={allServices} topRisk={riskLevel} onOpen={(a) => update({ asset: a.id })} />
         ) : <DataTable
           caption="Ativos da organização"
+          pageSize={20}
           data={visible}
           columns={columns(allServices, {
             risks: riskData,

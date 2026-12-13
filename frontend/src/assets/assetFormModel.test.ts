@@ -6,7 +6,7 @@ const valid = { ...emptyValues(), name: 'NAS', type: 'storage' as const, owner: 
 
 describe('asset form', () => {
   it('starts empty with high criticality, as the prototype', () => {
-    expect(emptyValues()).toEqual({ name: '', type: '', description: '', owner: '', criticality: 'high', serviceIds: [] })
+    expect(emptyValues()).toEqual({ name: '', type: '', description: '', owner: '', criticality: 'high', serviceIds: [], nextReviewOn: '' })
   })
 
   it('asks for a name of at least 2 letters and at most 200', () => {
@@ -22,7 +22,7 @@ describe('asset form', () => {
 
   it('sends trimmed text and null for an empty description', () => {
     expect(toInput({ ...valid, name: ' NAS ', owner: ' TI ', description: ' ', serviceIds: ['s1'] })).toEqual({
-      name: 'NAS', type: 'storage', owner: 'TI', description: null, criticality: 'high', serviceIds: ['s1'],
+      name: 'NAS', type: 'storage', owner: 'TI', description: null, criticality: 'high', serviceIds: ['s1'], nextReviewOn: null,
     })
   })
 
@@ -34,7 +34,18 @@ describe('asset form', () => {
 
   it('reads an asset back into the form', () => {
     expect(valuesFromAsset(ERP)).toEqual({
-      name: 'ERP', type: 'application', description: '', owner: 'Equipa de TI', criticality: 'high', serviceIds: ['s1', 's2'],
+      name: 'ERP', type: 'application', description: '', owner: 'Equipa de TI', criticality: 'high', serviceIds: ['s1', 's2'], nextReviewOn: '',
     })
+  })
+
+  it('sends the review date only for a vendor, null for any other type or when empty', () => {
+    const vendor = { ...valid, type: 'vendor' as const, nextReviewOn: '2027-03-31' }
+    expect(toInput(vendor).nextReviewOn).toBe('2027-03-31')
+    expect(toInput({ ...vendor, nextReviewOn: '' }).nextReviewOn).toBeNull()
+    expect(toInput({ ...vendor, type: 'server' }).nextReviewOn).toBeNull()
+  })
+
+  it('reads a vendor\'s review date back into the form', () => {
+    expect(valuesFromAsset({ ...ERP, type: 'vendor', nextReviewOn: '2027-03-31' }).nextReviewOn).toBe('2027-03-31')
   })
 })

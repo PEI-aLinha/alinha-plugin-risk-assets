@@ -21,6 +21,9 @@ interface RiskRepository : Repository<RiskEntity, UUID> {
     /** The register without the risks in [status] (archived ones are hidden by default). */
     fun findAllByStatusNot(status: RiskStatus, pageable: Pageable): Page<RiskEntity>
 
+    /** The risks in none of [statuses], for the exposure total (the open ones). */
+    fun findAllByStatusNotIn(statuses: Collection<RiskStatus>): List<RiskEntity>
+
     /** The risks that point at an asset, to clear the link before the asset is deleted. */
     fun findAllByAssetId(assetId: UUID): List<RiskEntity>
 

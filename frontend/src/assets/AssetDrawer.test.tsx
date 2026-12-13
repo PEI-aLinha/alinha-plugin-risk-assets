@@ -42,10 +42,26 @@ describe('AssetDrawer', () => {
 
     expect(await screen.findByText('Ativo "Router" registado', {}, { timeout: 5000 })).toBeInTheDocument()
     expect(body(writes[0])).toEqual({
-      name: 'Router', type: 'network', owner: 'Equipa de TI', description: null, criticality: 'high', serviceIds: ['s1'],
+      name: 'Router', type: 'network', owner: 'Equipa de TI', description: null, criticality: 'high', serviceIds: ['s1'], nextReviewOn: null,
     })
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), { timeout: 5000 })
     // The file's first test also pays for loading the page: on a busy CI runner that alone can pass the default 5 s.
+  }, 15_000)
+
+  it('asks for the next review only when the type is vendor, and sends it', async () => {
+    const writes = render('/org/acme/assets?new=1', () => ({ ...NAS, id: 'a9', name: 'Contabilista' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Adicionar ativo' })
+    expect(within(dialog).queryByLabelText(/Próxima revisão/)).not.toBeInTheDocument()
+
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Nome' }), { target: { value: 'Contabilista' } })
+    fireEvent.click(within(dialog).getByRole('combobox', { name: 'Tipo' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Fornecedor' }))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Responsável' }), { target: { value: 'Ana' } })
+    fireEvent.change(await within(dialog).findByLabelText(/Próxima revisão/), { target: { value: '2027-03-31' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar ativo' }))
+
+    expect(await screen.findByText('Ativo "Contabilista" registado', {}, { timeout: 5000 })).toBeInTheDocument()
+    expect(body(writes[0])).toMatchObject({ type: 'vendor', nextReviewOn: '2027-03-31' })
   }, 15_000)
 
   it('shows its own checks next to the fields and sends nothing', async () => {

@@ -35,6 +35,11 @@ export function AssetFields({ id, values: v, onChange, services, errors }: Asset
           {(p) => <TextInput id={p.id} aria-describedby={p.describedBy} aria-required={p.required} invalid={p.invalid} value={v.owner} onChange={(e) => set('owner', e.target.value)} autoComplete="off" />}
         </Field>
       </div>
+      {v.type === 'vendor' && (
+        <Field label="Próxima revisão" optional error={errors.nextReviewOn} hint="Quando vai rever este fornecedor de novo.">
+          {(p) => <TextInput id={p.id} type="date" aria-describedby={p.describedBy} invalid={p.invalid} value={v.nextReviewOn} onChange={(e) => set('nextReviewOn', e.target.value)} />}
+        </Field>
+      )}
       <fieldset className="flex flex-col gap-2"
         aria-describedby={errors.serviceIds ? `${id}-services-hint ${id}-services-error` : `${id}-services-hint`}>
         <legend className="text-[0.8125rem] font-semibold text-ink-soft">Serviços críticos que suporta</legend>

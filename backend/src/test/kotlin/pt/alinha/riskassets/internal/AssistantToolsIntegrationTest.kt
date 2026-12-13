@@ -74,6 +74,7 @@ class AssistantToolsIntegrationTest {
         impact: Int = 3,
         treatment: String? = null,
         assetId: String? = null,
+        exposure: Pair<Int, Int>? = null,
     ): String {
         val body = mvc.post("/api/risk-assets/risks") {
             header("Authorization", "Bearer ${bearer("consultant", tenant)}")
@@ -81,7 +82,8 @@ class AssistantToolsIntegrationTest {
             contentType = MediaType.APPLICATION_JSON
             content = """{"threat":"$threat","vulnerability":null,"likelihood":$likelihood,"impact":$impact,
                 "assetId":${assetId?.let { "\"$it\"" } ?: "null"},
-                "treatment":${treatment?.let { "\"$it\"" } ?: "null"},"actionIds":[],"proposedActions":[]}"""
+                "treatment":${treatment?.let { "\"$it\"" } ?: "null"},"actionIds":[],"proposedActions":[],
+                "exposureMinEur":${exposure?.first},"exposureMaxEur":${exposure?.second}}"""
         }.andExpect { status { isCreated() } }.andReturn().response.contentAsString
         return JsonPath.read(body, "$.id")
     }
@@ -100,12 +102,12 @@ class AssistantToolsIntegrationTest {
     private fun List<AssistantFact>?.text() = orEmpty().joinToString("\n") { "${it.label}: ${it.value}" }
 
     @Test
-    fun `the core accepts the four tools and offers each only with its permission`() {
+    fun `the core accepts the five tools and offers each only with its permission`() {
         val registry = AssistantToolRegistry(tools)
         fun offered(vararg granted: String) = registry.offered(caller(tenantA, *granted)).map { it.spec.name }
 
-        assertThat(offered(*ALL)).containsExactly("get_asset", "list_assets", "list_critical_services", "list_risks")
-        assertThat(offered("asset:read")).containsExactly("get_asset", "list_assets")
+        assertThat(offered(*ALL)).containsExactly("get_asset", "list_assets", "list_critical_services", "list_integration_suggestions", "list_risks")
+        assertThat(offered("asset:read")).containsExactly("get_asset", "list_assets", "list_integration_suggestions")
         assertThat(offered("critical-service:read")).containsExactly("list_critical_services")
         assertThat(offered("risk:read")).containsExactly("list_risks")
         assertThat(offered()).isEmpty()
@@ -132,6 +134,16 @@ class AssistantToolsIntegrationTest {
         assertThat(call("list_assets")).containsExactly(
             AssistantFact("Ativos encontrados", "1"),
             AssistantFact("Servidor ERP", "id: $asset; tipo: servidor; criticidade: alta; serviços críticos: 1"),
+        )
+    }
+
+    @Test
+    fun `list_assets gives a vendor's next review date`() {
+        val token = bearer("responsible", tenantA)
+        val vendor = mvc.createAsset(token, name = "Fornecedor de TI", type = "vendor", nextReviewOn = "2027-03-01")
+
+        assertThat(call("list_assets")!!.value("Fornecedor de TI")).isEqualTo(
+            "id: $vendor; tipo: fornecedor; criticidade: alta; serviços críticos: 0; próxima revisão: 2027-03-01",
         )
     }
 
@@ -254,12 +266,25 @@ class AssistantToolsIntegrationTest {
         registerRisk(tenantA, "Ransomware cifra o servidor", 3, 3)
         archiveRisk(tenantA, registerRisk(tenantA, "Risco antigo", 3, 3))
 
-        val facts = call("list_risks")!!.map { it.copy(value = it.value.replace(Regex("^id: [0-9a-f-]{36}; "), "").replace("; versão: 0", "")) }
+        val facts = call("list_risks")!!.map { it.copy(value = it.value.replace(Regex("^id: [0-9a-f-]{36}; versão: \\d+; "), "")) }
         assertThat(facts).containsExactly(
             AssistantFact("Riscos encontrados", "2"),
             AssistantFact("Ransomware cifra o servidor", "nível: alto; tratamento: sem tratamento definido; estado: aberto"),
             AssistantFact("Perda do portátil", "nível: baixo; tratamento: transferir; estado: em tratamento"),
         )
+    }
+
+    @Test
+    fun `list_risks adds the person's own exposure estimate when the risk has one`() {
+        registerRisk(tenantA, "Ransomware cifra o servidor", 3, 3, exposure = 1_000 to 25_000)
+        registerRisk(tenantA, "Perda do portátil", 1, 1)
+
+        val facts = call("list_risks")!!.drop(1)
+
+        // The JDK's group separator is a no-break space; compare with plain spaces.
+        assertThat(facts.first { it.label.startsWith("Ransomware") }.value.replace(Regex("[\u00a0\u202f]"), " "))
+            .endsWith("; exposição estimada pela empresa: entre 1 000 € e 25 000 €")
+        assertThat(facts.first { it.label.startsWith("Perda") }.value).doesNotContain("exposição")
     }
 
     @Test

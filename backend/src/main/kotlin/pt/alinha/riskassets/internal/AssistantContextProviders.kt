@@ -38,6 +38,7 @@ internal val TYPE_LABEL = mapOf(
     AssetType.CLOUD_SERVICE to "serviço na nuvem",
     AssetType.STORAGE to "armazenamento",
     AssetType.OT_SYSTEM to "sistema industrial",
+    AssetType.VENDOR to "fornecedor",
     AssetType.OTHER to "outro",
 )
 

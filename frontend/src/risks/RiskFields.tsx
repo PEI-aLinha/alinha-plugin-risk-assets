@@ -93,7 +93,30 @@ export function AssessFields({ form, errors, onChange, matrix }: FieldsProps & {
         options={scaleOptions(matrix.impact, form.impact)} value={form.impact === null ? null : String(form.impact)}
         onChange={(v) => onChange({ impact: Number(v) })} error={errors.impact} />
       <LevelPreview form={form} matrix={matrix} />
+      <ExposureFields form={form} errors={errors} onChange={onChange} />
     </>
+  )
+}
+
+/** The company's own estimate of what the risk could cost (optional): a range in euros, never calculated. */
+function ExposureFields({ form, errors, onChange }: FieldsProps) {
+  const input = (key: 'exposureMinEur' | 'exposureMaxEur') => (p: { id: string; describedBy?: string; invalid: boolean }) => (
+    <TextInput id={p.id} aria-describedby={p.describedBy} invalid={p.invalid} inputMode="numeric" autoComplete="off"
+      placeholder="Ex.: 25000" value={form[key]} onChange={(e) => onChange({ [key]: e.target.value })} />
+  )
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="text-sm font-semibold text-ink-soft">
+        Exposição estimada (€)<span className="font-normal text-muted"> (opcional)</span>
+      </legend>
+      <p className="text-sm text-muted">
+        É a estimativa da própria empresa, não é calculada pelo sistema. Indique o intervalo do prejuízo possível, em euros.
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Mínimo (€)" error={errors.exposureMinEur}>{input('exposureMinEur')}</Field>
+        <Field label="Máximo (€)" error={errors.exposureMaxEur}>{input('exposureMaxEur')}</Field>
+      </div>
+    </fieldset>
   )
 }
 
@@ -166,6 +189,7 @@ export function TreatFields({ form, errors, onChange, owners, assetType, matrix 
           proposed={form.proposedActions} onProposedChange={(proposedActions) => onChange({ proposedActions })}
           assetType={assetType} error={errors.actionIds ?? errors.proposedActions} />
       )}
+      {form.treatment === 'mitigate' && <MitigationFields form={form} errors={errors} onChange={onChange} />}
       <ResidualFields form={form} errors={errors} onChange={onChange} matrix={matrix} />
       <Field label="Próxima revisão" optional hint="Quando voltar a olhar para este risco." error={errors.reviewMonths}>
         {(p) => (
@@ -182,6 +206,32 @@ export function TreatFields({ form, errors, onChange, owners, assetType, matrix 
         )}
       </Field>
     </>
+  )
+}
+
+/** What treating the risk should cost and by when (both optional): the company's own figures, never calculated. */
+function MitigationFields({ form, errors, onChange }: FieldsProps) {
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="text-sm font-semibold text-ink-soft">
+        Custo e prazo do tratamento<span className="font-normal text-muted"> (opcional)</span>
+      </legend>
+      <p className="text-sm text-muted">Quanto a empresa espera gastar para reduzir este risco e até quando. São valores seus, não calculados pelo sistema.</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Custo previsto (€)" error={errors.mitigationCostEur}>
+          {(p) => (
+            <TextInput id={p.id} aria-describedby={p.describedBy} invalid={p.invalid} inputMode="numeric" autoComplete="off"
+              placeholder="Ex.: 4500" value={form.mitigationCostEur} onChange={(e) => onChange({ mitigationCostEur: e.target.value })} />
+          )}
+        </Field>
+        <Field label="Concluir até" error={errors.mitigationDueOn}>
+          {(p) => (
+            <TextInput id={p.id} type="date" aria-describedby={p.describedBy} invalid={p.invalid}
+              value={form.mitigationDueOn} onChange={(e) => onChange({ mitigationDueOn: e.target.value })} />
+          )}
+        </Field>
+      </div>
+    </fieldset>
   )
 }
 

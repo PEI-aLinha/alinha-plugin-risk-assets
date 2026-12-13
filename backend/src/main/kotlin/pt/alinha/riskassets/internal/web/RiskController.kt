@@ -16,6 +16,8 @@ import pt.alinha.riskassets.internal.InvalidRiskException
 import pt.alinha.riskassets.internal.RiskOwnerView
 import pt.alinha.riskassets.internal.RiskOwners
 import pt.alinha.riskassets.internal.RiskPageView
+import pt.alinha.riskassets.internal.RiskScenarioDraftService
+import pt.alinha.riskassets.internal.RiskScenarioDraftView
 import pt.alinha.riskassets.internal.RiskService
 import pt.alinha.riskassets.internal.RiskView
 import pt.alinha.riskassets.internal.domain.FieldError
@@ -42,10 +44,15 @@ data class RiskUpdate(
     val reviewMonths: Int? = null,
     val residualLikelihood: Int? = null,
     val residualImpact: Int? = null,
+    val exposureMinEur: Long? = null,
+    val exposureMaxEur: Long? = null,
+    val mitigationCostEur: Long? = null,
+    val mitigationDueOn: java.time.LocalDate? = null,
 ) {
     fun toInput() = RiskInput(
         assetId, threat, vulnerability, likelihood, impact, treatment, ownerId, acceptanceJustification, plainLanguage,
         actionIds, proposedActions, roadmapFramework, description, reviewMonths, residualLikelihood, residualImpact,
+        exposureMinEur, exposureMaxEur, mitigationCostEur, mitigationDueOn,
     )
 }
 
@@ -67,7 +74,11 @@ data class RiskArchive(val version: Long? = null, val reason: String? = null)
 
 @RestController
 @RequestMapping("/api/risk-assets")
-class RiskController(private val risks: RiskService, private val owners: RiskOwners) {
+class RiskController(
+    private val risks: RiskService,
+    private val owners: RiskOwners,
+    private val scenarioDrafts: RiskScenarioDraftService,
+) {
 
     @RequiresPermission("risk", "read")
     @GetMapping("/risk-matrix")
@@ -83,6 +94,11 @@ class RiskController(private val risks: RiskService, private val owners: RiskOwn
         if (page < 0 || pageSize !in 1..MAX_PAGE_SIZE) throw InvalidPageException()
         return risks.list(page, pageSize, includeArchived)
     }
+
+    /** The total of the own estimates over the open risks (the register's summary line). */
+    @RequiresPermission("risk", "read")
+    @GetMapping("/risks/exposure-summary")
+    fun exposureSummary() = risks.exposureSummary()
 
     /** Who may own a risk, to choose `ownerId` and to show the owner's name. */
     @RequiresPermission("risk", "read")
@@ -106,6 +122,15 @@ class RiskController(private val risks: RiskService, private val owners: RiskOwn
         val ownerErrors = body.ownerId?.let { owners.errorsFor(it, stored = risks.get(riskId).ownerId) }.orEmpty()
         return risks.update(riskId, body.toInput(), body.version, ownerErrors)
     }
+
+    /**
+     * An AI proposal of a scenario, an impact range and a mitigation with its cost, for the form to offer (ADR 0011, an
+     * ephemeral draft: nothing is stored). A POST because it calls the AI and costs; it changes no risk. The person saves
+     * what they choose with `PUT /risks/{id}`.
+     */
+    @RequiresPermission("risk", "edit")
+    @PostMapping("/risks/{riskId}/scenario-draft")
+    fun scenarioDraft(@PathVariable riskId: UUID): RiskScenarioDraftView = scenarioDrafts.draft(riskId)
 
     /** Partial change of the descriptive attributes; the server reads the current version (see [RiskService.patch]). */
     @RequiresPermission("risk", "edit")

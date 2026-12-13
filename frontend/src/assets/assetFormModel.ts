@@ -8,22 +8,24 @@ export interface AssetFormValues {
   owner: string
   criticality: Criticality
   serviceIds: string[]
+  /** `yyyy-mm-dd`, empty for none; only a vendor has one. */
+  nextReviewOn: string
 }
 
-export type AssetField = 'name' | 'type' | 'owner' | 'description' | 'serviceIds'
+export type AssetField = 'name' | 'type' | 'owner' | 'description' | 'serviceIds' | 'nextReviewOn'
 export type AssetErrors = Partial<Record<AssetField, string>>
 
 /** Limits from the contract (`AssetInput`). */
 const NAME_MAX = 200
 
 export function emptyValues(): AssetFormValues {
-  return { name: '', type: '', description: '', owner: '', criticality: 'high', serviceIds: [] }
+  return { name: '', type: '', description: '', owner: '', criticality: 'high', serviceIds: [], nextReviewOn: '' }
 }
 
 export function valuesFromAsset(a: Asset): AssetFormValues {
   return {
     name: a.name, type: a.type, description: a.description ?? '', owner: a.owner, criticality: a.criticality,
-    serviceIds: [...a.serviceIds],
+    serviceIds: [...a.serviceIds], nextReviewOn: a.nextReviewOn ?? '',
   }
 }
 
@@ -46,6 +48,8 @@ export function toInput(v: AssetFormValues): AssetInput {
     description: v.description.trim() || null,
     criticality: v.criticality,
     serviceIds: v.serviceIds,
+    // Only a vendor has a review date: changing the type away from it must not send a hidden one.
+    nextReviewOn: v.type === 'vendor' && v.nextReviewOn ? v.nextReviewOn : null,
   }
 }
 
@@ -55,4 +59,4 @@ export function toUpdate(v: AssetFormValues, version: number): AssetUpdate {
 }
 
 export const isAssetField = (field: string): field is AssetField =>
-  ['name', 'type', 'owner', 'description', 'serviceIds'].includes(field)
+  ['name', 'type', 'owner', 'description', 'serviceIds', 'nextReviewOn'].includes(field)

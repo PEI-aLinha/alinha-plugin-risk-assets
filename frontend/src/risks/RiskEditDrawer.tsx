@@ -5,6 +5,7 @@ import { Button, DiscardDialog, Drawer, Note, RiskBadge, Tabs, useToast } from '
 import { useCanReadHistory } from '../history/EntityHistory'
 import { RiskHistory } from './RiskHistory'
 import { RiskStatusActions } from './RiskStatusActions'
+import { ScenarioSuggestion } from './ScenarioSuggestion'
 import { AssessFields, IdentifyFields, TreatFields } from './RiskFields'
 import { formOf, toInput, validate } from './riskForm'
 import { useAllAssets, useRiskOwners, useUpdateRisk } from './queries'
@@ -53,6 +54,11 @@ export function RiskEditDrawer({ risk, matrix, onClose }: { risk: Risk; matrix: 
 
   const formView = (
     <div ref={state.container}>
+      {risk.status !== 'archived' && (
+        <div className="mb-[18px]">
+          <ScenarioSuggestion riskId={risk.id} form={form} dirty={state.dirty} onUse={state.change} />
+        </div>
+      )}
       <form id={formId} noValidate onSubmit={save} className="flex flex-col gap-[18px]">
         <Section title="Identificar"><IdentifyFields form={form} errors={errors} onChange={state.change} assets={assets} /></Section>
         <Section title="Avaliar"><AssessFields form={form} errors={errors} onChange={state.change} matrix={matrix} /></Section>

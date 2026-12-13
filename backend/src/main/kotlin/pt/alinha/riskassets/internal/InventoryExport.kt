@@ -61,6 +61,7 @@ class InventoryExport(
             AssetType.CLOUD_SERVICE -> "Serviço na nuvem"
             AssetType.STORAGE -> "Armazenamento"
             AssetType.OT_SYSTEM -> "Sistema industrial (OT)"
+            AssetType.VENDOR -> "Fornecedor"
             AssetType.OTHER -> "Outro"
         }
 

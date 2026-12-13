@@ -1,5 +1,6 @@
 package pt.alinha.riskassets.internal.domain
 
+import java.time.LocalDate
 import java.util.UUID
 
 /** ISO/IEC 27005 risk treatment options. */
@@ -30,6 +31,12 @@ data class RiskInput(
     val residualLikelihood: Int? = null,
     /** Impact expected after the treatment. */
     val residualImpact: Int? = null,
+    /** Own estimate of the financial exposure in whole euros (a range); sent together or not at all. */
+    val exposureMinEur: Long? = null,
+    val exposureMaxEur: Long? = null,
+    /** What the mitigation is expected to cost, in whole euros, and by when; only kept for the mitigate treatment. */
+    val mitigationCostEur: Long? = null,
+    val mitigationDueOn: LocalDate? = null,
 )
 
 /** A valid risk: trimmed text, values of the matrix's scales. */
@@ -58,6 +65,12 @@ data class RiskData(
     /** The residual risk, expected after the treatment: both set or both null, never above [score]. */
     val residualLikelihood: Int? = null,
     val residualImpact: Int? = null,
+    /** The person's own estimate of the financial exposure, in whole euros: both set or both null, min <= max. */
+    val exposureMinEur: Int? = null,
+    val exposureMaxEur: Int? = null,
+    /** Expected cost of the mitigation in whole euros and its date; both null unless [treatment] is mitigate. */
+    val mitigationCostEur: Int? = null,
+    val mitigationDueOn: LocalDate? = null,
 ) {
     val score: Int get() = likelihood * impact
     val residualScore: Int? get() = residualLikelihood?.let { l -> residualImpact?.let { l * it } }
@@ -80,6 +93,8 @@ private const val FRAMEWORK_ID_MAX = 100
 const val DESCRIPTION_MAX = 2000
 /** The review periods offered by the form ("Próxima revisão"). */
 val REVIEW_MONTHS = setOf(3, 6, 12)
+/** The most a manual exposure estimate may be, in euros. */
+const val EXPOSURE_MAX_EUR = 1_000_000_000L
 
 object RiskValidator {
     /**
@@ -181,6 +196,8 @@ object RiskValidator {
             errors += FieldError("reviewMonths", "Escolha rever daqui a 3, 6 ou 12 meses.")
         }
         errors += residualErrors(input, matrix, stored)
+        errors += exposureErrors(input)
+        errors += mitigationErrors(input, treatment)
 
         if (errors.isNotEmpty()) return Validation.Invalid(errors)
         return Validation.Valid(
@@ -188,6 +205,10 @@ object RiskValidator {
                 input.assetId, threat, vulnerability, input.likelihood!!, input.impact!!, treatment, input.ownerId,
                 justification, plainLanguage, actionIds, proposed, roadmapFramework,
                 description, input.reviewMonths, input.residualLikelihood, input.residualImpact,
+                input.exposureMinEur?.toInt(), input.exposureMaxEur?.toInt(),
+                // As the justification: only a mitigated risk keeps them, so changing the treatment never fails here.
+                input.mitigationCostEur?.toInt()?.takeIf { treatment == RiskTreatment.MITIGATE },
+                input.mitigationDueOn?.takeIf { treatment == RiskTreatment.MITIGATE },
             ),
         )
     }
@@ -211,6 +232,29 @@ object RiskValidator {
         }
     }
 
+    /** Both values or neither, from 0 to [EXPOSURE_MAX_EUR], and the minimum never above the maximum. */
+    private fun exposureErrors(input: RiskInput): List<FieldError> {
+        val min = input.exposureMinEur
+        val max = input.exposureMaxEur
+        if (min == null && max == null) return emptyList()
+        if (min == null) return listOf(FieldError("exposureMinEur", "Indique também o valor mínimo da exposição."))
+        if (max == null) return listOf(FieldError("exposureMaxEur", "Indique também o valor máximo da exposição."))
+        return when {
+            min !in 0..EXPOSURE_MAX_EUR -> listOf(FieldError("exposureMinEur", EXPOSURE_RANGE))
+            max !in 0..EXPOSURE_MAX_EUR -> listOf(FieldError("exposureMaxEur", EXPOSURE_RANGE))
+            min > max -> listOf(FieldError("exposureMaxEur", "O valor máximo não pode ser menor do que o mínimo."))
+            else -> emptyList()
+        }
+    }
+
+    /** A cost, if given, is a whole number of euros from 0 to [EXPOSURE_MAX_EUR]; only checked for a mitigated risk. */
+    private fun mitigationErrors(input: RiskInput, treatment: RiskTreatment?): List<FieldError> {
+        val cost = input.mitigationCostEur
+        if (treatment != RiskTreatment.MITIGATE || cost == null) return emptyList()
+        return if (cost in 0..EXPOSURE_MAX_EUR) emptyList() else listOf(FieldError("mitigationCostEur", EXPOSURE_RANGE))
+    }
+
+    private const val EXPOSURE_RANGE = "Indique um valor inteiro em euros, entre 0 e 1 000 000 000."
     private const val NOT_ON_SCALE = "Escolha um dos valores da escala."
     private const val RESIDUAL_ABOVE_CURRENT =
         "O risco residual não pode ser maior do que o risco atual: o tratamento só o mantém ou reduz."
