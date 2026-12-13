@@ -4,7 +4,7 @@ import { CirclePlus, Download, Layers, Plus, Upload } from 'lucide-react'
 import { useHost } from '@alinha/plugin-sdk'
 import {
   Avatar, Button, CriticalityBadge, DataTable, EmptyState, ErrorState, Note, PageHeader, RiskBadge, Segmented,
-  SkeletonRows, initialsOf, type ColumnDef,
+  SkeletonRows, initialsOf, usePaneMode, type ColumnDef,
 } from '@alinha/ui'
 import { PageAi, type AiQuestion } from '../PageAi'
 import { useAllRisks } from '../risks/queries'
@@ -21,7 +21,7 @@ import { AssetFilters } from './AssetFilters'
 import { BulkBar } from './BulkBar'
 import { FILTER_KEYS, applyFilters, readFilters, serviceNames, type AssetFilterState } from './filterState'
 import { useAllAssets, useAllServices } from './queries'
-import { VendorReview } from './vendorReview'
+import { VendorReview, isReviewOverdue } from './vendorReview'
 import { ASSET_TYPE_LABEL, type Asset, type CriticalService } from './types'
 
 const AI_QUESTIONS: readonly [AiQuestion, ...AiQuestion[]] = [
@@ -94,6 +94,20 @@ function columns(services: CriticalService[], { risks, riskLink }: ColumnOptions
 }
 
 function AssetCard({ asset, services }: { asset: Asset; services: CriticalService[] }) {
+  if (usePaneMode()) {
+    // In the assistant's pane a vendor's review shows only when it is late.
+    return (
+      <div className="flex items-start gap-3" data-testid="pane-asset-row">
+        <div className="min-w-0 flex-1">
+          <p className="font-bold">{asset.name}</p>
+          <p className="text-[0.8125rem] text-ink-soft">{ASSET_TYPE_LABEL[asset.type]} · {serviceNames(asset, services)}</p>
+          {isReviewOverdue(asset) && <VendorReview asset={asset} />}
+          <p className="mt-0.5 text-xs text-muted">{asset.owner}</p>
+        </div>
+        <CriticalityBadge level={asset.criticality} />
+      </div>
+    )
+  }
   return (
     <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1">
@@ -116,6 +130,7 @@ function AssetCard({ asset, services }: { asset: Asset; services: CriticalServic
  */
 function AssetsPage({ area }: { area: Area }) {
   const { can, organization } = useHost()
+  const inPane = usePaneMode()
   const consultant = area === 'consultant'
   const [params, setParams] = useSearchParams()
   const assets = useAllAssets()
@@ -148,7 +163,7 @@ function AssetsPage({ area }: { area: Area }) {
       actions={canCreate ? <Button icon={<Plus className="size-4" aria-hidden />} onClick={() => update({ new: '1' })}>Adicionar ativo</Button> : undefined}
     />
   )
-  const note = <Note className="mb-6">Este inventário é a base da análise de riscos e da Lista de Ativos que a empresa tem de comunicar ao CNCS.</Note>
+  const note = inPane ? null : <Note className="mb-6">Este inventário é a base da análise de riscos e da Lista de Ativos que a empresa tem de comunicar ao CNCS.</Note>
 
   // Only when there is nothing to show: a failed background read keeps the page (and any open drawer) as it was.
   if ((assets.isError && !assets.data) || (services.isError && !services.data)) {
@@ -163,8 +178,8 @@ function AssetsPage({ area }: { area: Area }) {
   const selected = all.find((a) => a.id === params.get('asset')) ?? null
   // Only the rows shown can stay selected: a bulk action must never reach rows a filter hides.
   const chosen = visible.filter((a) => picked.includes(a.id))
-  const canSelect = !consultant && can('asset', 'edit')
-  const byService = params.get('view') === 'services'
+  const canSelect = !inPane && !consultant && can('asset', 'edit')
+  const byService = !inPane && params.get('view') === 'services'
   const owners = [...new Set(all.map((a) => a.owner))].sort((a, b) => a.localeCompare(b, 'pt'))
   // Without the register, "Sem riscos" would be a claim we cannot make: the column and the map wait for it.
   const riskData = seeRisks ? risks.data ?? undefined : undefined
@@ -196,7 +211,7 @@ function AssetsPage({ area }: { area: Area }) {
               </dd>
             </div>
           </dl>
-          <div className="flex flex-wrap items-center gap-2">
+          {!inPane && <div className="flex flex-wrap items-center gap-2">
             {all.length > 0 && (
               <Button variant="secondary" size="sm" icon={<Download className="size-4" aria-hidden />}
                 onClick={() => downloadCsv(`inventario-ativos-${organization?.slug ?? 'organizacao'}.csv`, assetsCsv(visible, allServices))}>
@@ -208,18 +223,18 @@ function AssetsPage({ area }: { area: Area }) {
                 Importar CSV
               </Button>
             )}
-          </div>
+          </div>}
         </div>
 
         {all.length > 0 && (
           <div className="flex flex-wrap items-start gap-2.5">
-            <div className="min-w-0 flex-1 basis-[320px]">
+            <div className="min-w-0 flex-1 basis-[320px] max-w-full">
               <AssetFilters value={filters} assets={all} services={allServices} shown={visible.length}
                 onChange={(n: Partial<AssetFilterState>) => update(n as Record<string, string>)}
                 onClear={() => update(Object.fromEntries(FILTER_KEYS.map((k) => [k, null])))} />
             </div>
-            <Segmented ariaLabel="Vista" value={byService ? 'services' : 'table'} onChange={(v) => update({ view: v === 'table' ? null : v })}
-              options={[{ value: 'table', label: 'Tabela' }, { value: 'services', label: 'Por serviço' }]} />
+            {!inPane && <Segmented ariaLabel="Vista" value={byService ? 'services' : 'table'} onChange={(v) => update({ view: v === 'table' ? null : v })}
+              options={[{ value: 'table', label: 'Tabela' }, { value: 'services', label: 'Por serviço' }]} />}
           </div>
         )}
 

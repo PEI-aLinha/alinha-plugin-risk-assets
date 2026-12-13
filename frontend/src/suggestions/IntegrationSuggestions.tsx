@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { components } from '@alinha/api-client'
 import { useHost } from '@alinha/plugin-sdk'
-import { Badge, Button, Card, Checkbox, Eyebrow, Pager, usePaged } from '@alinha/ui'
+import { Badge, Button, Card, Checkbox, Eyebrow, Pager, usePaged, usePaneMode } from '@alinha/ui'
 import { useDecideMany, useDecideSuggestion, useSuggestions } from './queries'
 
 export type Suggestion = components['schemas']['IntegrationSuggestion']
@@ -27,6 +27,7 @@ export function IntegrationSuggestions({ kind }: { kind: Suggestion['kind'] }) {
   const items = (suggestions.data ?? []).filter((s) => s.kind === kind)
   const paged = usePaged(items, SUGGESTIONS_PER_PAGE)
   const [selected, setSelected] = useState<string[]>([])
+  const inPane = usePaneMode()
   if (!allowed || items.length === 0) return null
 
   // Only what is still proposed can stay selected: an accepted or ignored one is gone from the list.
@@ -38,8 +39,8 @@ export function IntegrationSuggestions({ kind }: { kind: Suggestion['kind'] }) {
     decideMany.mutate({ suggestions: chosen, action }, { onSuccess: (result) => setSelected(result.failed) })
   const failed = decideMany.data?.failed.length ?? 0
 
-  return (
-    <Card className="mb-6 p-5">
+  const block = (
+    <Card className={inPane ? 'p-3' : 'mb-6 p-5'}>
       <Eyebrow as="h2">Sugestões a partir das integrações</Eyebrow>
       <p className="mt-1 text-[0.8125rem] text-muted">
         Encontrámos isto nas ligações da organização ou com base no seu setor e dimensão. Só entra no registo se o aceitar.
@@ -94,5 +95,16 @@ export function IntegrationSuggestions({ kind }: { kind: Suggestion['kind'] }) {
         </p>
       )}
     </Card>
+  )
+  if (!inPane) return block
+  // The assistant's pane: one compact row, the block only on request.
+  return (
+    <details className="mb-3 rounded-[12px] border border-line-soft bg-paper">
+      <summary className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-[0.9375rem] marker:content-none [&::-webkit-details-marker]:hidden">
+        <span>{items.length} {items.length === 1 ? 'sugestão' : 'sugestões'} das integrações</span>
+        <span className="font-semibold text-brand">Rever</span>
+      </summary>
+      <div className="p-2">{block}</div>
+    </details>
   )
 }

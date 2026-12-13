@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Avatar, Badge, DataTable, RiskBadge, initialsOf, type ColumnDef } from '@alinha/ui'
+import { Avatar, Badge, DataTable, RiskBadge, initialsOf, usePaneMode, type ColumnDef } from '@alinha/ui'
 import { clientTitle, exposureRange, mitigationPlan, shortDate, STATUS_LABEL, TREATMENT_LABEL, type Risk } from './types'
 
 export interface RiskNames {
@@ -58,6 +58,32 @@ function ExposureLine({ risk }: { risk: Risk }) {
   )
 }
 
+/**
+ * One row of the register in the assistant's pane: the same structure for every risk. Title (two lines at most),
+ * the asset, one meta line, and the level with the status at the top right.
+ */
+function PaneRiskRow({ risk, title, asset }: { risk: Risk; title: string; asset: string }) {
+  const meta = [
+    risk.treatment ? TREATMENT_LABEL[risk.treatment] : 'Por decidir',
+    risk.actionIds.length > 0 ? actionCount(risk.actionIds.length) : null,
+    risk.mitigationDueOn ? `até ${shortDate(risk.mitigationDueOn)}` : null,
+  ].filter((part): part is string => part !== null)
+  return (
+    <div className="flex items-start justify-between gap-3" data-testid="pane-risk-row">
+      <div className="min-w-0 flex-1">
+        <p className="line-clamp-2 font-bold text-ink">{title}</p>
+        <p className="truncate text-[0.8125rem] text-muted">{asset}</p>
+        <p className="mt-0.5 text-[0.8125rem] text-ink-soft">{meta.join(' · ')}</p>
+      </div>
+      <div className="flex shrink-0 flex-col items-end gap-1">
+        <RiskBadge level={risk.level} />
+        <span className="text-xs text-muted">{STATUS_LABEL[risk.status]}</span>
+        {risk.reviewOverdue && <span className="text-xs font-bold text-danger">Revisão atrasada</span>}
+      </div>
+    </div>
+  )
+}
+
 function Person({ name }: { name: string | null }) {
   if (!name) return <span className="text-muted">—</span>
   return (
@@ -73,6 +99,7 @@ function Person({ name }: { name: string | null }) {
  * re-sort it, on request.
  */
 export function RiskTable({ risks, names, highlightId, onOpen, forClient = false, empty }: RiskTableProps) {
+  const inPane = usePaneMode()
   const title = (r: Risk) => (forClient ? clientTitle(r) : r.threat)
   const riskCell = (r: Risk) => (
     <div className="min-w-0">
@@ -115,7 +142,7 @@ export function RiskTable({ risks, names, highlightId, onOpen, forClient = false
     <DataTable data={risks} columns={columns} getRowId={(r) => r.id} onRowClick={onOpen} pageSize={20}
       rowLabel={(r) => `Abrir risco ${title(r)}`} caption="Riscos registados, do mais grave para o menos grave"
       highlightId={highlightId} empty={empty}
-      renderCard={(r) => (
+      renderCard={(r) => inPane ? <PaneRiskRow risk={r} title={title(r)} asset={names.asset(r)} /> : (
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="font-bold text-ink">{title(r)}</p>
